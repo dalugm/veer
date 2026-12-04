@@ -40,9 +40,9 @@ func (m *Model) View() tea.View {
 		gap := max(1, w-ansi.StringWidth(header)-ansi.StringWidth(status)-3)
 		header += strings.Repeat(" ", gap) + status
 	}
-	tabs := make([]string, 5)
-	for i, name := range pageNames {
-		label := fmt.Sprintf(" %d %s ", i+1, name)
+	tabs := make([]string, len(pageNames))
+	for i := range pageNames {
+		label := tabLabel(i)
 		if Page(i) == m.page {
 			tabs[i] = lipgloss.NewStyle().
 				Background(cyan).
@@ -132,6 +132,8 @@ func (m *Model) View() tea.View {
 	)
 }
 
+func tabLabel(i int) string { return fmt.Sprintf(" %d %s ", i+1, pageNames[i]) }
+
 func (m *Model) screen(content string) tea.View {
 	modal := ""
 	if m.auth != nil {
@@ -152,6 +154,9 @@ func (m *Model) screen(content string) tea.View {
 	}
 	v := tea.NewView(content)
 	v.AltScreen = true
+	if m.tabsClickable() {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	v.WindowTitle = "Veer · where to next?"
 	v.BackgroundColor = lipgloss.Color("#111827")
 	v.ForegroundColor = ink

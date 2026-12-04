@@ -119,7 +119,7 @@ Outside forms and search:
 
 | Keys                                  | Action                                                 |
 |---------------------------------------|--------------------------------------------------------|
-| **1–5**, **h/l**, **Tab / Shift+Tab** | Switch pages                                           |
+| Click a tab, **1–5**, **h/l**, **Tab / Shift+Tab** | Switch pages                                           |
 | **j/k**, **↑/↓**                      | Move through profiles or scroll                        |
 | **gg / G**, **Home / End**            | First/last row in Profiles and Logs                    |
 | **Ctrl+d/u**                          | Half-page down/up                                      |

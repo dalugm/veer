@@ -131,6 +131,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.runStart(msg.options)
 	case authorizationMsg:
 		return m, m.authorizationResult(msg)
+	case tea.MouseClickMsg:
+		return m, m.clickTab(msg)
 	case tea.KeyPressMsg:
 		return m, m.handleKeyPress(msg)
 	default:

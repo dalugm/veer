@@ -242,3 +242,24 @@ func TestOverviewListenerAfterConfigRefresh(t *testing.T) {
 		}
 	}
 }
+
+func TestClickRenderedTabs(t *testing.T) {
+	m := newTestModel(t)
+	m.busy = true
+	row := strings.Split(ansi.Strip(m.View().Content), "\n")[2]
+	if m.View().MouseMode != tea.MouseModeCellMotion {
+		t.Fatal("mouse disabled")
+	}
+	for i, name := range pageNames {
+		x := strings.Index(row, name)
+		_, cmd := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: 2})
+		if x < 0 || m.page != Page(i) || !m.busy || (cmd != nil) != (Page(i) == Tools) {
+			t.Fatalf("click %s", name)
+		}
+	}
+	m.confirmation = "quit"
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 2, Y: 2})
+	if m.page != Settings {
+		t.Fatal("clicked through confirmation")
+	}
+}
