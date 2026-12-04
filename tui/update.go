@@ -311,47 +311,42 @@ func (m *Model) updateView(w, h int) string {
 		stable = "● Stable"
 	}
 	lines := []string{
-		"Xray " + safe(m.updates.current) + " · " + m.versionChannelLabel(m.version),
-		accent.Render(stable + "    " + preview),
-		safe(m.updates.status),
+		faint.Render(
+			"Installed   ",
+		) + strong.Render(
+			"Xray "+safe(m.updates.current)+" · "+m.versionChannelLabel(m.version),
+		),
+		faint.Render("Channel     ") + stable + "    " + preview,
 	}
 	if m.availableBackup() != "" {
-		lines[0] += " · b restore previous"
+		lines = append(lines, faint.Render("Rollback    ")+"b restore previous")
 	}
 	count := len(m.updates.releases)
-	if count > 0 {
-		rows := max(1, h-9)
-		start := max(0, min(m.updates.cursor-rows+1, count-rows))
-		for i := start; i < min(count, start+rows); i++ {
-			r := m.updates.releases[i]
-			label := "Stable"
-			if r.Prerelease {
-				label = "Preview"
-			}
-			line := "  " + safe(r.Version) + "  " + label
-			if i == m.updates.cursor {
-				line = accent.Render("› " + safe(r.Version) + "  " + label)
-			}
-			lines = append(lines, line)
-		}
-		lines = append(
-			lines,
-			fmt.Sprintf("Version %d/%d · newer than current", m.updates.cursor+1, count),
-			"j/k choose · r check · Enter install",
-		)
+	if count == 0 {
+		lines = append(lines, "", accent.Render(clip(safe(m.updates.status), w-4)))
 	} else {
-		lines = append(
-			lines,
-			"",
-			"r check · Enter download and install",
-			"Stable: releases · Preview: releases + prereleases",
-		)
+		heading := fmt.Sprintf("Available releases    %d/%d", m.updates.cursor+1, count)
+		if m.width < 82 {
+			heading += "    r check · Enter install"
+		}
+		lines = append(lines, "", faint.Render(heading))
+		rows := max(1, h-4-len(lines))
+		start := max(0, m.updates.cursor-rows+1)
+		for i := start; i < min(count, start+rows); i++ {
+			release := m.updates.releases[i]
+			channel := "Stable"
+			if release.Prerelease {
+				channel = "Preview"
+			}
+			row := fmt.Sprintf("%-18s  %s", safe(release.Version), channel)
+			if i == m.updates.cursor {
+				row = accent.Bold(true).Render("› " + row)
+			} else {
+				row = "  " + row
+			}
+			lines = append(lines, row)
+		}
 	}
-
-	if m.updates.backup != "" && h >= 14 {
-		lines = append(lines, "", "Previous core backup:", safe(m.updates.backup))
-	}
-
 	return box("XRAY UPDATE", strings.Join(lines, "\n"), w, h)
 }
 

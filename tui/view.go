@@ -113,7 +113,10 @@ func (m *Model) View() tea.View {
 		footer = " Enter apply search   Ctrl+U clear   Esc cancel"
 	}
 	if m.updates.open {
-		footer = " j/k version  h/l channel  r check  Enter install  Esc back"
+		footer = " ←/→ channel   r check   ? help   Esc back"
+		if len(m.updates.releases) > 0 {
+			footer = " ↑/↓ version   ←/→ channel   r check   Enter install   Esc back"
+		}
 	}
 	if m.busy {
 		footer = " Esc cancel current operation   Ctrl+C stop and quit"
