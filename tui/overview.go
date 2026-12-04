@@ -27,12 +27,12 @@ func (m *Model) overviewView(w, h int) string {
 	if selected {
 		mode = m.profileMode()
 		endpoint = "No listener configured"
-		if len(m.info.Endpoints) > 0 {
+		if endpoints := m.overviewEndpoints(); len(endpoints) > 0 {
 			label := "Configured listeners  "
 			if m.snapshot.State == session.Running {
 				label = "LISTEN  "
 			}
-			endpoint = label + safe(strings.Join(m.info.Endpoints, " · "))
+			endpoint = label + safe(strings.Join(endpoints, " · "))
 		}
 	}
 	if m.snapshot.Error != "" {
@@ -46,6 +46,13 @@ func (m *Model) overviewView(w, h int) string {
 		reserve = 5
 	}
 	return title + "\n" + gap + m.trafficView(w, h-reserve) + "\n" + gap + summary
+}
+
+func (m *Model) overviewEndpoints() []string {
+	if m.snapshot.State == session.Running {
+		return m.snapshot.Endpoints
+	}
+	return m.info.Endpoints
 }
 
 func (m *Model) profileMode() string {
@@ -99,7 +106,7 @@ func (m *Model) detailLines(w int) []string {
 			lines = append(lines, "ROUTES   "+routes)
 		}
 		if ok {
-			for _, endpoint := range m.info.Endpoints {
+			for _, endpoint := range m.overviewEndpoints() {
 				label := "LISTEN   "
 				if m.snapshot.State != session.Running {
 					label = "CONFIGURED LISTEN   "

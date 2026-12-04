@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/dalugm/veer/session"
 	"github.com/dalugm/veer/settings"
 )
 
@@ -217,5 +218,27 @@ func TestConnectionDetailsAreExplicit(t *testing.T) {
 	press(m, 'q')
 	if m.showDetails || m.quitting {
 		t.Fatal("q must close details only")
+	}
+}
+
+func TestOverviewListenerAfterConfigRefresh(t *testing.T) {
+	m := newTestModel(t)
+	m.config.Profiles = []settings.Profile{{ID: "node", Name: "Node", Engine: "xray"}}
+	m.config.Selected = "node"
+	m.page = Overview
+	m.info.Endpoints = []string{"127.0.0.1:10809"}
+	m.snapshot.Endpoints = []string{"127.0.0.1:10808"}
+	for _, tc := range []struct {
+		state          session.State
+		want, unwanted string
+	}{
+		{session.Running, "10808", "10809"}, {session.Stopped, "10809", "10808"},
+	} {
+		m.snapshot.State = tc.state
+		for _, view := range []string{m.overviewView(100, 20), strings.Join(m.detailLines(100), "\n")} {
+			if !strings.Contains(view, tc.want) || strings.Contains(view, tc.unwanted) {
+				t.Fatalf("%s listener mismatch: %s", tc.state, view)
+			}
+		}
 	}
 }
