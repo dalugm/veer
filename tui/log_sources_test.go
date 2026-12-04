@@ -9,3 +9,12 @@ func TestFileLogsPreserveSourceAndComponent(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestConsoleAccessLog(t *testing.T) {
+	const message = "from tcp:10.0.0.2:63182 accepted tcp:111.6.193.43:443 [tun -> direct]"
+	got := parseLog("2026/12/04 11:38:52 " + message)
+	if got.time != "11:38:52" || got.source != "access" || got.level != "—" ||
+		got.message != message {
+		t.Fatalf("%+v", got)
+	}
+}

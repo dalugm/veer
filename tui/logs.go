@@ -16,6 +16,7 @@ var (
 		`^(?:\d{4}[/-]\d{2}[/-]\d{2}[ T])?(\d{2}:\d{2}:\d{2})(?:[.,]\d+)?(?:Z|[+-]\d{2}:\d{2})?\s+`,
 	)
 	logLevel  = regexp.MustCompile(`(?i)^\[(debug|info|warning|warn|error|fatal|panic|trace)\]\s*`)
+	logAccess = regexp.MustCompile(`^from \S+ (?:accepted|rejected) \S+`)
 	logSource = regexp.MustCompile(`^(\[\d+\]\s*)?([A-Za-z][A-Za-z0-9_./-]*):\s*`)
 )
 
@@ -40,6 +41,9 @@ func parseLog(raw string) logEntry {
 			entry.level = "WARN"
 		}
 		text = text[len(match[0]):]
+	}
+	if entry.source == "—" && logAccess.MatchString(text) {
+		entry.source = "access"
 	}
 	if match := logSource.FindStringSubmatch(text); match != nil {
 		if entry.source == "—" {
