@@ -18,6 +18,9 @@ import (
 func TestConnectionsUseSharedGeoDirectory(t *testing.T) {
 	m := newTestModel(t)
 	destination := settings.GeoDirectory(m.path)
+	if err := os.WriteFile(destination, []byte("unusable geo directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	config := filepath.Join(t.TempDir(), "native.json")
 	if err := os.WriteFile(
 		config,
@@ -66,10 +69,11 @@ func TestMissingDefaultGeoPointsToDownload(t *testing.T) {
 	}
 }
 
-func TestConnectInitializesInstalledGeoWithoutDownloading(t *testing.T) {
+func TestConnectUsesInstalledGeoInPlace(t *testing.T) {
 	m := newTestModel(t)
 	source := t.TempDir()
 	t.Setenv("XRAY_LOCATION_ASSET", source)
+	m.geoDir = engine.GeoDirectory(m.config.EnginePath, settings.GeoDirectory(m.path))
 	fixtures := map[string][]byte{
 		"geosite.dat": []byte("\x0a\x15\x0a\x02CN\x12\x0f\x08\x02\x12\x0bexample.com"),
 		"geoip.dat":   []byte("\x0a\x0e\x0a\x02CN\x12\x08\x0a\x04\xc0\x00\x02\x00\x10\x18"),
@@ -100,11 +104,11 @@ func TestConnectInitializesInstalledGeoWithoutDownloading(t *testing.T) {
 	if result.err != nil {
 		t.Fatal(result.err)
 	}
-	for name, want := range fixtures {
-		got, err := os.ReadFile(filepath.Join(settings.GeoDirectory(m.path), name))
-		if err != nil || string(got) != string(want) {
-			t.Fatalf("%s was not initialized: %v", name, err)
-		}
+	if result.options.GeoDir != source {
+		t.Fatal("unexpected Geo directory", result.options.GeoDir)
+	}
+	if _, err := os.Stat(settings.GeoDirectory(m.path)); !os.IsNotExist(err) {
+		t.Fatal("created a duplicate directory")
 	}
 }
 
@@ -174,9 +178,14 @@ func TestNativeXrayUsesSharedGeoAfterRuntimeRelocation(t *testing.T) {
 func TestGeoSourceSelector(t *testing.T) {
 	m := newTestModel(t)
 	m.openGeo()
-	if len(m.form.inputs) != 1 || !m.form.geoSourceField() {
+	if len(m.form.inputs) != 2 || !m.form.geoSourceField() {
 		t.Fatal("Geo update still exposes a destination directory")
 	}
+	press(m, 'l')
+	if m.form.geoRuleset != 1 {
+		t.Fatal("ruleset selection failed")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	press(m, 'l')
 	press(m, 'l')
 	if m.form.geoSource != 2 {
@@ -274,4 +283,20 @@ func TestGeoAssetsVersionsFitSmallTerminal(t *testing.T) {
 			t.Fatalf("missing %q: %s", want, view)
 		}
 	}
+}
+
+func TestGeoKeyboardSelectionAndSubmit(t *testing.T) {
+	m := newTestModel(t)
+	m.openGeo()
+	press(m, 'j')
+	press(m, 'l')
+	if m.form.focus != 1 || m.form.geoSource != 1 || m.form.geoRuleset != 0 {
+		t.Fatal("changing mirror affected ruleset")
+	}
+	press(m, 'k')
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if !m.busy || cmd == nil {
+		t.Fatal("Enter on ruleset did not start download")
+	}
+	m.cancelWork()
 }

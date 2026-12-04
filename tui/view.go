@@ -91,7 +91,7 @@ func (m *Model) View() tea.View {
 			footer = " ↑/↓ choose  Tab complete  Enter next  Esc cancel"
 		}
 		if m.form.geoSourceField() {
-			footer = " h/l or ←/→ source   Enter download   Esc cancel"
+			footer = " ↑/↓ field   ←/→ choose   Enter download   Esc back   Esc cancel"
 		}
 		if m.form.subscriptionModeField() {
 			footer = " h/l or ←/→ configuration   Ctrl+S import   Esc cancel"

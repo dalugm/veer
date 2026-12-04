@@ -2,8 +2,6 @@ package tui
 
 import (
 	"runtime"
-
-	"github.com/dalugm/veer/settings"
 )
 
 func (m *Model) dnsDescription() string {
@@ -35,7 +33,7 @@ func (m *Model) toolsView(w, h int) string {
 }
 
 func (m *Model) settingsView(w, h int) string {
-	geo := settings.GeoDirectory(m.path)
+	geo := m.geoDir
 	dns := m.dnsDescription()
 	service := m.config.NetworkService
 	if service == "" {

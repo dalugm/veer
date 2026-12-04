@@ -8,29 +8,58 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/dalugm/veer/geofile"
-	"github.com/dalugm/veer/settings"
 )
 
-var geoSources = [...]struct{ value, label string }{
-	{"github", "GitHub"},
-	{"cdn", "jsDelivr"},
-	{"fastly", "Fastly"},
+type geoChoice struct{ value, label string }
+
+var (
+	geoRulesets = []geoChoice{{"xray", "Xray official"}, {"loyalsoldier", "Loyalsoldier"}}
+	geoSources  = []geoChoice{
+		{"github", "GitHub"},
+		{"cdn", "jsDelivr"},
+		{"fastly", "Fastly"},
+	}
+)
+
+func (f *form) geoSourceField() bool { return f.kind == "geo" }
+
+func (f *form) geoChoice(field int) (*int, []geoChoice) {
+	if field == 0 {
+		return &f.geoRuleset, geoRulesets
+	}
+	return &f.geoSource, geoSources
 }
 
-func (f *form) geoSourceField() bool { return f.kind == "geo" && f.focus == 0 }
-
-func (f *form) geoSourceView() string {
-	choices := make([]string, len(geoSources))
-	for i, source := range geoSources {
+func (f *form) geoSourceView(field int) string {
+	index, options := f.geoChoice(field)
+	choices := make([]string, len(options))
+	for i, source := range options {
 		label := "○ " + source.label
 		style := faint
-		if i == f.geoSource {
+		if i == *index {
 			label = "● " + source.label
 			style = accent.Bold(true)
 		}
 		choices[i] = style.Render(label)
 	}
 	return "  " + strings.Join(choices, "   ")
+}
+
+func (m *Model) geoUpdateView(w, h int) string {
+	f := m.form
+	lines := make([]string, 0, 6)
+	for i, label := range []string{"Ruleset", "Mirror"} {
+		marker := "  "
+		if f.focus == i {
+			marker = accent.Render("› ")
+		}
+		lines = append(lines, marker+strong.Render(label)+f.geoSourceView(i))
+	}
+	lines = append(lines, "", faint.Render("Destination  ")+safe(m.geoDir))
+	if !m.busy {
+		lines = append(lines, accent.Render("Enter to download"))
+	}
+	return box("Update Geo assets", strings.Join(lines, "\n"), w, h)
 }
 
 type geoInfoMsg struct {
@@ -41,7 +70,7 @@ type geoInfoMsg struct {
 func (m *Model) loadGeoInfo() tea.Cmd {
 	m.geoSeq++
 	seq := m.geoSeq
-	dir := settings.GeoDirectory(m.path)
+	dir := m.geoDir
 	m.geoFiles = nil
 	ctx := m.ctx
 	if ctx == nil {
@@ -53,7 +82,7 @@ func (m *Model) loadGeoInfo() tea.Cmd {
 }
 
 func (m *Model) geoAssetsView(compact bool) string {
-	lines := []string{faint.Render("Directory  " + safe(settings.GeoDirectory(m.path)))}
+	lines := []string{faint.Render("Directory  " + safe(m.geoDir))}
 	if m.geoFiles == nil {
 		return strings.Join(append(lines, "Reading assets…"), "\n")
 	}

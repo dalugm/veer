@@ -9,10 +9,18 @@ import (
 func (m *Model) helpView(w, h int) string {
 	title := "KEYBOARD · " + pageNames[m.page]
 	var lines []string
-	if m.updates.open {
+	if m.form != nil && m.form.kind == "geo" {
+		title = "KEYBOARD · GEO UPDATE"
+		lines = []string{
+			"↑/↓ or j/k   Choose ruleset or mirror",
+			"←/→ or h/l   Change selection",
+			"Enter / Ctrl+S   Download selected ruleset",
+			"Esc          Cancel operation / back",
+		}
+	} else if m.updates.open {
 		title = "KEYBOARD · XRAY UPDATE"
 		lines = []string{
-			"1–5          Switch pages; keep operation running",
+			"Click / 1–5  Switch pages; keep operation running",
 			"h/l or ←/→   Stable / Preview channel",
 			"r            Check releases",
 			"j/k or ↑/↓   Select version",

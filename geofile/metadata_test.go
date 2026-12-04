@@ -49,11 +49,12 @@ func TestUpdateRecordsOnlyMatchingReleaseAndDetectsReplacement(t *testing.T) {
 		}
 		return response(http.StatusOK, validGeoFile(filepath.Base(req.URL.Path))), nil
 	})
-	if err := Update(context.Background(), "cdn", dir, nil); err != nil {
+	if err := Update(context.Background(), "loyalsoldier", "cdn", dir, nil); err != nil {
 		t.Fatal(err)
 	}
 	items := Inspect(context.Background(), dir)
-	if items[0].Version != release.Tag || items[0].Updated.IsZero() || items[0].Source != "cdn" {
+	if items[0].Version != release.Tag || items[0].Updated.IsZero() ||
+		items[0].Source != "loyalsoldier/cdn" {
 		t.Fatalf("release: %+v", items[0])
 	}
 	if items[1].Version != "" || items[1].Modified.IsZero() {
@@ -103,12 +104,47 @@ func TestReleaseUnavailableStillDownloads(t *testing.T) {
 		}
 		return response(http.StatusOK, validGeoFile(filepath.Base(req.URL.Path))), nil
 	})
-	if err := Update(context.Background(), "github", dir, nil); err != nil {
+	if err := Update(context.Background(), "loyalsoldier", "github", dir, nil); err != nil {
 		t.Fatal(err)
 	}
 	if item := Inspect(context.Background(), dir)[0]; item.Version != "" ||
 		item.Modified.IsZero() ||
 		item.Updated.IsZero() {
 		t.Fatalf("fallback: %+v", item)
+	}
+}
+
+func TestOfficialGeoUpdatePublishesLiteUnderRuntimeName(t *testing.T) {
+	for _, mirror := range []string{"github", "cdn", "fastly"} {
+		t.Run(mirror, func(t *testing.T) {
+			dir := t.TempDir()
+			withHTTPClient(t, func(req *http.Request) (*http.Response, error) {
+				if req.URL.Host == "api.github.com" {
+					return response(http.StatusForbidden, nil), nil
+				}
+				prefix := map[string]string{"github": "https://github.com/XTLS/Xray-rules-dat/releases/latest/download/", "cdn": "https://cdn.jsdelivr.net/gh/XTLS/Xray-rules-dat@release/", "fastly": "https://fastly.jsdelivr.net/gh/XTLS/Xray-rules-dat@release/"}[mirror]
+				for _, name := range []string{"geoip", "geosite"} {
+					remote := name + ".dat"
+					if name == "geoip" {
+						remote = "geoip-lite.dat"
+					}
+					if mirror != "github" {
+						remote = name + "/" + remote
+					}
+					if req.URL.String() == prefix+remote {
+						return response(http.StatusOK, validGeoFile(name+".dat")), nil
+					}
+				}
+				return nil, fmt.Errorf("unexpected URL %s", req.URL)
+			})
+			if err := Update(t.Context(), "xray", mirror, dir, nil); err != nil {
+				t.Fatal(err)
+			}
+			for _, asset := range Inspect(t.Context(), dir) {
+				if asset.Err != nil || asset.Source != "xray/"+mirror {
+					t.Fatalf("asset: %+v", asset)
+				}
+			}
+		})
 	}
 }

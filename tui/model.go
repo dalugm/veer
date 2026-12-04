@@ -30,6 +30,7 @@ var pageNames = []string{"Overview", "Profiles", "Logs", "Tools", "Settings"}
 
 // Model owns terminal navigation, forms and asynchronous session updates.
 type Model struct {
+	geoDir                           string
 	subscriptions                    profile.Client
 	updates                          appUpdate
 	coreVersionSeq                   uint64
@@ -78,6 +79,7 @@ type Model struct {
 type (
 	tickMsg   time.Time
 	actionMsg struct {
+		geoDir     string
 		focusID    string
 		geoUpdated bool
 		err        error
@@ -120,6 +122,7 @@ func New(ctx context.Context, path string, backend privilege.Backend) (*Model, e
 		return nil, err
 	}
 	m := &Model{
+		geoDir: engine.GeoDirectory(c.EnginePath, settings.GeoDirectory(path)),
 		updates: appUpdate{
 			client:      update.New(),
 			current:     "Checking…",

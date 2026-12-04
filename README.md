@@ -68,11 +68,7 @@ without a China IP restriction or a fallback through the proxy. Refreshing or
 switching nodes rebuilds that rule automatically. Personal domains are never
 hardcoded into the defaults.
 
-Default configs require `geoip.dat` and `geosite.dat`. On an explicit connection,
-Veer initializes missing files from validated assets already installed with Xray.
-If none are available, download them through **Tools → g**. All profiles use
-the shared `geo` directory beside Veer's settings file. Assets are never
-downloaded automatically.
+Default configs require `geoip.dat` and `geosite.dat`. Veer uses the assets installed with Xray. Use **Tools → g** to update them explicitly.
 
 Choose **Existing JSON** to supply your own local DNS, routing, listeners and
 logging instead. Its path is offered from the focused profile. Leave its
@@ -301,29 +297,16 @@ from these file archives.
 
 ## Geo assets
 
-In Tools, press **g**, then select **GitHub**,
-**jsDelivr** or **Fastly** using **h/l** or **←/→**. Press **Enter**
-on the source selector to download `geoip.dat` and
-`geosite.dat`. Downloads occur only after an explicit action; a failed
-update preserves the existing files and metadata. Downloads are
-validated as Xray GeoSite/GeoIP data before publication. If an OS error
-also prevents rollback, Veer keeps recovery files and reports their path.
-Geo downloads honor `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment settings.
+In Tools, press **g** to choose **Xray official** (GeoIP Lite and GeoSite) or
+**Loyalsoldier**. Use **↑/↓** to focus the ruleset or mirror and **←/→** to change it.
+**Enter** or **Ctrl+S** downloads and verifies both files in the displayed directory.
+Veer remembers the ruleset after a successful update.
 
-Geo assets always live in `geo/` beside Veer's settings file. On macOS this is
-`~/Library/Application Support/veer/geo/`; on Linux it is normally
-`~/.config/veer/geo/`, and on Windows `%APPDATA%\veer\geo\`. `VEER_CONFIG_DIR`
-changes the Veer data root as a whole. Connection startup, Tools inspection,
-and downloads all use this same location, independently of the
-selected profile and Xray executable. There is no separate Geo directory setting.
-
-When connecting, missing assets are initialized from `XRAY_LOCATION_ASSET`,
-beside the configured Xray executable (including its resolved symlink target),
-or the standard Unix `/usr/local/share/xray` and `/usr/share/xray` directories.
-Only validated local files are copied; existing managed files are never replaced
-by initialization. This does not make network requests or change routing policy.
-Existing Geo files may also be copied into this shared directory manually.
-Downloads preserve the installed pair on failure or cancellation.
+Connections and updates use the same directory. An explicit `XRAY_LOCATION_ASSET`
+takes priority, followed by existing assets beside Xray or in standard Unix share
+directories. Existing Veer-managed assets remain usable if the installation has
+none. For a fresh installation without assets, the download destination is beside
+the resolved executable. Updating requires write access to the displayed directory.
 
 - Existing files display their local modification time.
 - Downloads record their source, update time and SHA-256 in

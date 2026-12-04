@@ -23,7 +23,7 @@ type form struct {
 	labels                   []string
 	inputs                   []textinput.Model
 	focus                    int
-	geoSource                int
+	geoSource, geoRuleset    int
 	pathSeq                  uint64
 	pathItems                []string
 	pathIndex                int
@@ -87,7 +87,7 @@ func (m *Model) openSettings() tea.Cmd {
 	m.openForm(
 		"settings",
 		"Engine settings",
-		"Xray runs as an external process. Geo assets use Veer's shared geo directory.",
+		"Xray runs as an external process. Geo assets use the directory shown in Tools.",
 		[]string{
 			"Xray executable (name in PATH or full path)",
 			"TUN DNS mode: auto / custom / off",
@@ -109,9 +109,13 @@ func (m *Model) openGeo() tea.Cmd {
 		"geo",
 		"Update Geo assets",
 		"Download geoip.dat and geosite.dat. Existing files are retained if the update fails.",
-		[]string{"Source · ←/→ or h/l to choose"},
-		[]string{"github"},
+		[]string{"Ruleset", "Download mirror"},
+		[]string{"", ""},
 	)
+	m.notice = ""
+	if m.config.GeoRuleset == "loyalsoldier" {
+		m.form.geoRuleset = 1
+	}
 	return nil
 }
 
@@ -143,12 +147,21 @@ func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 			return cmd
 		}
 		if f.geoSourceField() {
+			index, choices := f.geoChoice(f.focus)
 			switch key.String() {
-			case "right", "down", "l", "j":
-				f.geoSource = (f.geoSource + 1) % len(geoSources)
+			case "up", "down", "j", "k":
+				f.focus = 1 - f.focus
 				return nil
-			case "left", "up", "h", "k":
-				f.geoSource = (f.geoSource + len(geoSources) - 1) % len(geoSources)
+			case "enter":
+				return m.submitForm()
+			case "?":
+				m.showHelp = true
+				return nil
+			case "right", "l":
+				*index = (*index + 1) % len(choices)
+				return nil
+			case "left", "h":
+				*index = (*index + len(choices) - 1) % len(choices)
 				return nil
 			}
 		}
@@ -212,7 +225,7 @@ func (m *Model) submitForm() tea.Cmd {
 		values[i] = strings.TrimSpace(f.inputs[i].Value())
 	}
 	if f.kind == "geo" {
-		values[0] = geoSources[f.geoSource].value
+		values[0], values[1] = geoRulesets[f.geoRuleset].value, geoSources[f.geoSource].value
 	}
 	label := "Saving…"
 	if f.kind == "geo" {
@@ -228,6 +241,7 @@ func (m *Model) submitForm() tea.Cmd {
 	path := m.path
 	cursor := m.cursor
 	kind := f.kind
+	geoDir := m.geoDir
 	return m.workers.track(func() tea.Msg {
 		defer cancel()
 		if err := ctx.Err(); err != nil {
@@ -279,19 +293,27 @@ func (m *Model) submitForm() tea.Cmd {
 				return actionMsg{err: err}
 			}
 		case "geo":
-			dir := settings.GeoDirectory(path)
-			err := geofile.Update(ctx, values[0], dir, report)
+			err := geofile.Update(ctx, values[0], values[1], geoDir, report)
 			if err != nil {
 				return actionMsg{err: err}
 			}
+			c.GeoRuleset = values[0]
+			if err := settings.Save(path, c); err != nil {
+				return actionMsg{err: fmt.Errorf("geo updated, but saving ruleset failed: %w", err)}
+			}
 			return actionMsg{
+				config: &c, info: inspectSelected(c),
 				notice:     "Geo assets updated.",
 				closeForm:  true,
 				geoUpdated: true,
 			}
 		}
+		if kind == "settings" {
+			geoDir = engine.GeoDirectory(c.EnginePath, settings.GeoDirectory(path))
+		}
 		err := settings.Save(path, c)
 		return actionMsg{
+			geoDir:    geoDir,
 			err:       err,
 			config:    &c,
 			notice:    "Saved.",

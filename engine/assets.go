@@ -8,8 +8,7 @@ import (
 	"slices"
 )
 
-// GeoAssetDirectories locates existing Xray assets for one-time initialization.
-// Runtime sessions still use Veer's single managed directory.
+// GeoAssetDirectories locates existing Xray assets in lookup order.
 func GeoAssetDirectories(binary string) []string {
 	var dirs []string
 	if dir := os.Getenv("XRAY_LOCATION_ASSET"); dir != "" {
@@ -27,4 +26,33 @@ func GeoAssetDirectories(binary string) []string {
 		dirs = append(dirs, "/usr/local/share/xray", "/usr/share/xray")
 	}
 	return slices.Compact(dirs)
+}
+
+// GeoDirectory selects one directory for loading, inspection and updates.
+// Honor explicit asset locations even before their files are installed.
+func GeoDirectory(binary, legacy string) string {
+	if dir := os.Getenv("XRAY_LOCATION_ASSET"); dir != "" {
+		if abs, err := filepath.Abs(dir); err == nil {
+			return abs
+		}
+	}
+	dirs := GeoAssetDirectories(binary)
+	for _, dir := range append(dirs, legacy) {
+		for _, name := range []string{"geoip.dat", "geosite.dat"} {
+			if info, err := os.Stat(
+				filepath.Join(dir, name),
+			); err == nil &&
+				info.Mode().IsRegular() {
+				return dir
+			}
+		}
+	}
+	if path, err := exec.LookPath(binary); err == nil {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			if abs, err := filepath.Abs(resolved); err == nil {
+				return filepath.Dir(abs)
+			}
+		}
+	}
+	return legacy
 }

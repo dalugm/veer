@@ -27,6 +27,7 @@ type Profile struct {
 
 // Config contains persisted profiles and application preferences.
 type Config struct {
+	GeoRuleset        string         `json:"geo_ruleset,omitempty"`
 	Subscriptions     []Subscription `json:"subscriptions,omitempty"`
 	CoreUpdateChannel string         `json:"core_update_channel,omitempty"`
 	CoreBackupPath    string         `json:"core_backup_path,omitempty"`

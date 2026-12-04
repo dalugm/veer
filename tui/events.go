@@ -163,6 +163,9 @@ func (m *Model) actionResult(msg actionMsg) tea.Cmd {
 			changedCore := m.config.EnginePath != msg.config.EnginePath
 			changedChannel := m.config.CoreUpdateChannel != msg.config.CoreUpdateChannel
 			m.config = *msg.config
+			if msg.geoDir != "" {
+				m.geoDir = msg.geoDir
+			}
 			if msg.focusID != "" {
 				if index := slices.IndexFunc(
 					m.config.Profiles,

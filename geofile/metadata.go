@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -43,13 +44,13 @@ type releaseInfo struct {
 
 // latestRelease is optional enrichment: an unavailable API must not prevent
 // downloading routing data from the selected mirror.
-func latestRelease(ctx context.Context) releaseInfo {
+func latestRelease(ctx context.Context, repo string) releaseInfo {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		"https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest",
+		"https://api.github.com/repos/"+repo+"/releases/latest",
 		nil,
 	)
 	if err != nil {
@@ -124,7 +125,8 @@ func stageMetadata(
 		}
 		record := assetMetadata{Source: source, Updated: time.Now().UTC(), SHA256: hash}
 		for _, asset := range release.Assets {
-			if asset.Name == name && asset.Digest == "sha256:"+hash {
+			if (asset.Name == name || (strings.HasPrefix(source, "xray/") && name == "geoip.dat" && asset.Name == "geoip-lite.dat")) &&
+				asset.Digest == "sha256:"+hash {
 				record.Version = release.Tag
 			}
 		}

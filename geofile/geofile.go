@@ -18,30 +18,13 @@ const (
 	maxGeoFileSize = 256 << 20
 )
 
-var (
-	geoFileSources = map[string][]string{
-		"github": {
-			"https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat",
-			"https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat",
-		},
-		"cdn": {
-			"https://cdn.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geoip.dat",
-			"https://cdn.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geosite.dat",
-		},
-		"fastly": {
-			"https://fastly.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geoip.dat",
-			"https://fastly.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geosite.dat",
-		},
-	}
-
-	httpClient = &http.Client{
-		Timeout: 10 * time.Minute,
-		Transport: &http.Transport{
-			Proxy:                 http.ProxyFromEnvironment,
-			ResponseHeaderTimeout: 30 * time.Second,
-		},
-	}
-)
+var httpClient = &http.Client{
+	Timeout: 10 * time.Minute,
+	Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		ResponseHeaderTimeout: 30 * time.Second,
+	},
+}
 
 func updateGeoFilesWithMetadata(
 	ctx context.Context,
@@ -103,13 +86,42 @@ func updateGeoFilesWithMetadata(
 // Update downloads and atomically publishes geoip.dat and geosite.dat.
 // report optionally receives per-file download progress and must be safe for
 // concurrent calls from the two download workers.
-func Update(ctx context.Context, source, savePath string, report func(download.Progress)) error {
-	urls, ok := geoFileSources[source]
-	if !ok {
-		return fmt.Errorf("unknown source: %s (available: github, cdn, fastly)", source)
+func Update(
+	ctx context.Context,
+	ruleset, mirror, savePath string,
+	report func(download.Progress),
+) error {
+	repo, ip, site := "XTLS/Xray-rules-dat", "geoip/geoip-lite.dat", "geosite/geosite.dat"
+	switch ruleset {
+	case "xray":
+	case "loyalsoldier":
+		repo, ip, site = "Loyalsoldier/v2ray-rules-dat", "geoip.dat", "geosite.dat"
+	default:
+		return fmt.Errorf("unknown Geo ruleset %q", ruleset)
 	}
-	release := latestRelease(ctx)
-	if err := updateGeoFilesWithMetadata(ctx, urls, savePath, source, release, report); err != nil {
+	var base string
+	switch mirror {
+	case "github":
+		base = "https://github.com/" + repo + "/releases/latest/download/"
+		ip, site = filepath.Base(ip), filepath.Base(site)
+	case "cdn", "fastly":
+		host := "cdn.jsdelivr.net"
+		if mirror == "fastly" {
+			host = "fastly.jsdelivr.net"
+		}
+		base = "https://" + host + "/gh/" + repo + "@release/"
+	default:
+		return fmt.Errorf("unknown Geo mirror %q", mirror)
+	}
+	release := latestRelease(ctx, repo)
+	if err := updateGeoFilesWithMetadata(
+		ctx,
+		[]string{base + ip, base + site},
+		savePath,
+		ruleset+"/"+mirror,
+		release,
+		report,
+	); err != nil {
 		return fmt.Errorf("geo file update failed: %w", err)
 	}
 	return nil

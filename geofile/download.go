@@ -113,6 +113,9 @@ func downloadAll(
 			results[i] = fmt.Errorf("%s: %w", rawURL, err)
 			continue
 		}
+		if filename == "geoip-lite.dat" {
+			filename = "geoip.dat"
+		}
 		if _, exists := seen[filename]; exists {
 			results[i] = fmt.Errorf("duplicate output filename %q", filename)
 			continue

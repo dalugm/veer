@@ -10,7 +10,6 @@ import (
 	"github.com/dalugm/veer/engine"
 	"github.com/dalugm/veer/geofile"
 	"github.com/dalugm/veer/privilege"
-	"github.com/dalugm/veer/settings"
 )
 
 func (m *Model) connect() tea.Cmd {
@@ -33,7 +32,7 @@ func (m *Model) connect() tea.Cmd {
 	o := engine.Options{
 		Binary:         m.config.EnginePath,
 		Config:         p.Path,
-		GeoDir:         settings.GeoDirectory(m.path),
+		GeoDir:         m.geoDir,
 		NetworkService: m.config.NetworkService,
 	}
 	dns, err := m.config.DNSServers()
@@ -52,13 +51,6 @@ func (m *Model) connect() tea.Cmd {
 	return m.workers.track(func() tea.Msg {
 		defer cancel()
 		if err := ctx.Err(); err != nil {
-			return prepareMsg{err: err}
-		}
-		if err := geofile.Initialize(
-			ctx,
-			o.GeoDir,
-			engine.GeoAssetDirectories(o.Binary),
-		); err != nil {
 			return prepareMsg{err: err}
 		}
 		if needsGeo {

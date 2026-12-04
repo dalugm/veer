@@ -28,6 +28,7 @@ func newTestModel(t *testing.T) *Model {
 	if err != nil {
 		t.Fatal(err)
 	}
+	m.geoDir = settings.GeoDirectory(m.path)
 	return m
 }
 
