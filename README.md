@@ -336,8 +336,8 @@ press **u** to open the core updater, **r** to check, and **j/k** or
 **↑/↓** to select a version. Only compatible versions newer than the
 installed core are listed, newest first. Press **Enter** to review and
 confirm downloading and replacing the configured Xray executable with
-the selected version.  **Esc** cancels a check or download, or returns
-to Tools. Press **?** for updater controls, including while downloading.
+the selected version. **Esc** cancels an active check or download and returns
+to Tools when the updater is idle. Press **?** for updater controls, including while downloading.
 
 Choose **Stable** with **h/←**, or explicitly select **Preview** with
 **l/→**.  **Stable** is the default and excludes prereleases;

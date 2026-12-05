@@ -211,7 +211,7 @@ func TestGeoSourceSelector(t *testing.T) {
 		size := tc.size
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		view := ansi.Strip(m.View().Content)
-		for _, want := range []string{"GitHub", "jsDelivr", "● Fastly", tc.footerWant} {
+		for _, want := range []string{"GEO UPDATE", "› Mirror", "GitHub", "jsDelivr", "● Fastly", tc.footerWant} {
 			if !strings.Contains(view, want) {
 				t.Fatalf("missing choice or action %q\n%s", want, view)
 			}
@@ -297,6 +297,14 @@ func TestGeoKeyboardSelectionAndSubmit(t *testing.T) {
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.busy || cmd == nil {
 		t.Fatal("Enter on ruleset did not start download")
+	}
+	press(m, '?')
+	if !m.showHelp || !m.busy {
+		t.Fatal("Geo download did not allow opening help")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.showHelp || !m.busy || m.notice == "Cancelling…" {
+		t.Fatal("closing help cancelled the download")
 	}
 	m.cancelWork()
 }

@@ -9,17 +9,35 @@ import (
 )
 
 var (
-	ink    = lipgloss.Color("#DCE4F2")
-	muted  = lipgloss.Color("#8493AD")
-	cyan   = lipgloss.Color("#56D8D0")
-	purple = lipgloss.Color("#AE9BFF")
-	rose   = lipgloss.Color("#F28DA5")
-	border = lipgloss.Color("#35415B")
-	base   = lipgloss.NewStyle().Foreground(ink)
-	faint  = lipgloss.NewStyle().Foreground(muted)
-	accent = lipgloss.NewStyle().Foreground(cyan)
-	strong = lipgloss.NewStyle().Bold(true).Foreground(ink)
+	ink      = lipgloss.Color("#DCE4F2")
+	muted    = lipgloss.Color("#8493AD")
+	cyan     = lipgloss.Color("#56D8D0")
+	purple   = lipgloss.Color("#AE9BFF")
+	rose     = lipgloss.Color("#F28DA5")
+	border   = lipgloss.Color("#35415B")
+	base     = lipgloss.NewStyle().Foreground(ink)
+	faint    = lipgloss.NewStyle().Foreground(muted)
+	accent   = lipgloss.NewStyle().Foreground(cyan)
+	strong   = lipgloss.NewStyle().Bold(true).Foreground(ink)
+	focusRow = accent.Bold(true).Background(lipgloss.Color("#253550"))
 )
+
+const focusMarker = "› "
+
+func choiceLabel(label string, selected bool) string {
+	if selected {
+		return accent.Bold(true).Render("● " + label)
+	}
+	return faint.Render("○ " + label)
+}
+
+func actionHint(key, label string) string {
+	return accent.Bold(true).Render(key) + " " + label
+}
+
+func panelRule(width int) string {
+	return faint.Render(strings.Repeat("─", max(0, width)))
+}
 
 func safe(s string) string {
 	return strings.Map(func(r rune) rune {

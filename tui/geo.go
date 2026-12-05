@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -34,32 +35,27 @@ func (f *form) geoSourceView(field int) string {
 	index, options := f.geoChoice(field)
 	choices := make([]string, len(options))
 	for i, source := range options {
-		label := "○ " + source.label
-		style := faint
-		if i == *index {
-			label = "● " + source.label
-			style = accent.Bold(true)
-		}
-		choices[i] = style.Render(label)
+		choices[i] = choiceLabel(source.label, i == *index)
 	}
-	return "  " + strings.Join(choices, "   ")
+	return strings.Join(choices, "   ")
 }
 
 func (m *Model) geoUpdateView(w, h int) string {
 	f := m.form
-	lines := make([]string, 0, 6)
+	lines := []string{faint.Render("  Destination  ") + safe(m.geoDir)}
 	for i, label := range []string{"Ruleset", "Mirror"} {
 		marker := "  "
+		style := faint
 		if f.focus == i {
-			marker = accent.Render("› ")
+			marker = accent.Render(focusMarker)
+			style = strong
 		}
-		lines = append(lines, marker+strong.Render(label)+f.geoSourceView(i))
+		lines = append(lines, marker+style.Render(fmt.Sprintf("%-13s", label))+f.geoSourceView(i))
 	}
-	lines = append(lines, "", faint.Render("Destination  ")+safe(m.geoDir))
 	if !m.busy {
-		lines = append(lines, accent.Render("Enter to download"))
+		lines = append(lines, panelRule(w-4), actionHint("Enter", "Download Geo assets"))
 	}
-	return box("Update Geo assets", strings.Join(lines, "\n"), w, h)
+	return box(f.title, strings.Join(lines, "\n"), w, h)
 }
 
 type geoInfoMsg struct {

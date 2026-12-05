@@ -91,7 +91,7 @@ func (m *Model) View() tea.View {
 			footer = " ↑/↓ choose  Tab complete  Enter next  Esc cancel"
 		}
 		if m.form.geoSourceField() {
-			footer = " ↑/↓ field   ←/→ choose   Enter download   Esc back   Esc cancel"
+			footer = " ↑/↓ field   ←/→ choose   Enter download   ? help   Esc back"
 		}
 		if m.form.subscriptionModeField() {
 			footer = " h/l or ←/→ configuration   Ctrl+S import   Esc cancel"
@@ -100,7 +100,7 @@ func (m *Model) View() tea.View {
 			footer = " Ctrl+R show/hide URL   Tab next   Ctrl+S import   Esc cancel"
 		}
 	} else if m.page == Profiles {
-		footer = " a add  u subscribe  r refresh  e edit  d delete  c connect  Enter select  / search  ? help"
+		footer = " ↑/↓  Enter select  c connect  a add  u subscribe  e edit  d del  / search  ? help"
 	} else if m.page == Logs {
 		footer = " j/k scroll  gg/G ends  / search  Esc clear  Ctrl+d/u half page  ? help  q quit"
 	} else if m.page == Tools {
@@ -115,10 +115,13 @@ func (m *Model) View() tea.View {
 	if m.updates.open {
 		footer = " ←/→ channel   r check   ? help   Esc back"
 		if len(m.updates.releases) > 0 {
-			footer = " ↑/↓ version   ←/→ channel   r check   Enter install   Esc back"
+			footer = " ↑/↓ version   ←/→ channel   r check   Enter install   ? help   Esc back"
+		}
+		if m.updates.checking {
+			footer = " ←/→ channel   ? help   Esc cancel"
 		}
 	}
-	if m.busy {
+	if m.busy && m.busyLabel != "" {
 		footer = " Esc cancel current operation   Ctrl+C stop and quit"
 	}
 	// On narrow terminals, keep the footer to a single discoverable action.

@@ -12,8 +12,8 @@ func (m *Model) helpView(w, h int) string {
 	if m.form != nil && m.form.kind == "geo" {
 		title = "KEYBOARD · GEO UPDATE"
 		lines = []string{
-			"↑/↓ or j/k   Choose ruleset or mirror",
-			"←/→ or h/l   Change selection",
+			"↑/↓ or j/k   Move between ruleset and mirror",
+			"←/→ or h/l   Change the focused option",
 			"Enter / Ctrl+S   Download selected ruleset",
 			"Esc          Cancel operation / back",
 		}
@@ -21,11 +21,12 @@ func (m *Model) helpView(w, h int) string {
 		title = "KEYBOARD · XRAY UPDATE"
 		lines = []string{
 			"Click / 1–5  Switch pages; keep operation running",
-			"h/l or ←/→   Stable / Preview channel",
+			"↑/↓ or j/k   Move between versions",
+			"←/→ or h/l   Stable / Preview channel",
 			"r            Check releases",
-			"j/k or ↑/↓   Select version",
 			"Home / End   First / last version",
-			"Ctrl+f/b     Page down/up",
+			"Ctrl+d/u     Half page down/up",
+			"Ctrl+f/b     Full page down/up",
 			"Enter        Confirm download and install",
 			"b            Restore previous core",
 			"Esc          Cancel operation / back",
@@ -34,7 +35,7 @@ func (m *Model) helpView(w, h int) string {
 		lines = []string{
 			"h/l or 1–5   Switch pages",
 			"Tab/Shift+Tab  Switch to next/previous page",
-			"j/k          Move row or scroll current page",
+			"↑/↓ or j/k   Move row or scroll current page",
 			"gg / G       First / last row; G follows logs",
 			"Ctrl+d/u     Half page down/up",
 			"Ctrl+f/b     Full page down/up",

@@ -213,6 +213,26 @@ func TestBackgroundUpdateCheckPreservesOperationAndIgnoresStaleChannel(t *testin
 	}
 }
 
+func TestEscapeCancelsCheckBeforeLeavingUpdater(t *testing.T) {
+	m, _ := updaterModel(t)
+	press(m, 'u')
+	_, check := m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
+	if check == nil || !strings.Contains(ansi.Strip(m.View().Content), "Esc cancel") {
+		t.Fatal("active check has no cancel action")
+	}
+	result := check()
+	esc := tea.KeyPressMsg{Code: tea.KeyEscape}
+	m.Update(esc)
+	m.Update(result)
+	if !m.updates.open || m.updates.checking || len(m.updates.releases) > 0 {
+		t.Fatal("cancelling a check should keep the updater open and ignore its result")
+	}
+	m.Update(esc)
+	if m.updates.open {
+		t.Fatal("Esc did not close the idle updater")
+	}
+}
+
 func TestChannelPersistsWithoutChecking(t *testing.T) {
 	m, f := updaterModel(t)
 	press(m, 'u')
@@ -222,6 +242,11 @@ func TestChannelPersistsWithoutChecking(t *testing.T) {
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
 	if m.config.CoreUpdateChannel != "stable" {
 		t.Fatal("channel changed before save completed")
+	}
+	view := ansi.Strip(m.View().Content)
+	if strings.Contains(view, "Saving update channel") ||
+		!strings.Contains(view, "←/→ channel   r check") {
+		t.Fatalf("channel save changed the footer:\n%s", view)
 	}
 	runCommands(m, cmd)
 	c, err := settings.Load(m.path)
@@ -284,6 +309,25 @@ func TestUpdaterKeepsActiveSessionAndRecoversFromFailure(t *testing.T) {
 	m.Update(sessionMsg{})
 	if m.updates.restartPending {
 		t.Fatal("restart notice retained after old session stopped")
+	}
+}
+
+func TestUpdaterPanelKeepsToolsPageSize(t *testing.T) {
+	m, _ := updaterModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 25})
+	tools := strings.Split(ansi.Strip(m.View().Content), "\n")
+
+	press(m, 'u')
+	before := m.View().Content
+	runCommands(m, m.checkUpdate())
+	after := m.View().Content
+	for _, view := range []string{before, after} {
+		lines := strings.Split(ansi.Strip(view), "\n")
+		for i, line := range tools {
+			if (strings.HasPrefix(line, "╭") || strings.HasPrefix(line, "╰")) && lines[i] != line {
+				t.Fatalf("updater border on row %d is %q, want %q", i, lines[i], line)
+			}
+		}
 	}
 }
 

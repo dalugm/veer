@@ -107,7 +107,7 @@ func (m *Model) openSettings() tea.Cmd {
 func (m *Model) openGeo() tea.Cmd {
 	m.openForm(
 		"geo",
-		"Update Geo assets",
+		"GEO UPDATE",
 		"Download geoip.dat and geosite.dat. Existing files are retained if the update fails.",
 		[]string{"Ruleset", "Download mirror"},
 		[]string{"", ""},
@@ -122,6 +122,10 @@ func (m *Model) openGeo() tea.Cmd {
 func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 	f := m.form
 	if key, ok := message.(tea.KeyPressMsg); ok {
+		if key.String() == "?" && f.geoSourceField() {
+			m.showHelp = true
+			return nil
+		}
 		if key.String() == "esc" {
 			if m.busy {
 				if m.cancelWork != nil {
@@ -149,14 +153,14 @@ func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 		if f.geoSourceField() {
 			index, choices := f.geoChoice(f.focus)
 			switch key.String() {
-			case "up", "down", "j", "k":
-				f.focus = 1 - f.focus
+			case "down", "j":
+				f.focus = 1
+				return nil
+			case "up", "k":
+				f.focus = 0
 				return nil
 			case "enter":
 				return m.submitForm()
-			case "?":
-				m.showHelp = true
-				return nil
 			case "right", "l":
 				*index = (*index + 1) % len(choices)
 				return nil

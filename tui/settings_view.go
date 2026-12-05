@@ -24,8 +24,7 @@ func (m *Model) dnsDescription() string {
 func (m *Model) toolsView(w, h int) string {
 	return box(
 		"TOOLS",
-		accent.Bold(true).
-			Render("[ g ]  Update Geo    [ u ]  Xray update")+
+		actionHint("g", "Update Geo assets")+"   "+actionHint("u", "Update Xray")+
 			"\n\n"+m.geoAssetsView(h < 14)+"\n\n"+faint.Render("Downloads happen only when you request them."),
 		w,
 		h,

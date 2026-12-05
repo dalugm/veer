@@ -39,73 +39,87 @@ func (m *Model) hasFocusedProfile() bool {
 
 func (m *Model) profileBody(w, h int) string {
 	indices := m.visibleProfiles()
-	search := "/ Search profiles"
+	count := fmt.Sprintf("%d profiles", len(indices))
+	if len(indices) == 1 {
+		count = "1 profile"
+	}
+	search := actionHint("/", "Search profiles")
 	if m.profileFilter != "" {
 		search = "/ " + safe(m.profileFilter) + "  · Esc clear"
+		count = fmt.Sprintf("%d of %d profiles", len(indices), len(m.config.Profiles))
 	}
-	lines := []string{faint.Render(clip(search, w))}
+	lines := []string{spread(faint.Render(search), faint.Render("  "+count), w)}
 	if len(indices) == 0 {
-		text := "No matching profiles. Press / to edit the search."
 		if len(m.config.Profiles) == 0 {
-			text = "No profiles yet. Press a for a config or u for a subscription."
+			lines = append(
+				lines,
+				"",
+				"No profiles yet.",
+				actionHint("a", "Add config")+"   "+actionHint("u", "Import subscription"),
+			)
+		} else {
+			lines = append(lines, "", "No matching profiles.")
 		}
-		return strings.Join(append(lines, "", clip(text, w)), "\n")
+		return strings.Join(lines, "\n")
 	}
-	nameWidth := min(24, max(8, w/3))
-	engineWidth := 8
-	pathWidth := max(1, w-nameWidth-engineWidth-4)
+	nameWidth := min(38, w/3)
+	const engineWidth, statusWidth = 6, 8
+	pathWidth := w - nameWidth - engineWidth - statusWidth - 6
 	nameColumn := lipgloss.NewStyle().Width(nameWidth)
 	engineColumn := lipgloss.NewStyle().Width(engineWidth)
-	columns := func(name, engine, path string) string {
-		path = safe(path)
-		if overflow := ansi.StringWidth(path) - pathWidth; overflow > 0 {
-			path = ansi.TruncateLeft(path, overflow+1, "…")
-		}
+	statusColumn := lipgloss.NewStyle().Width(statusWidth)
+	columns := func(name, engine, status, path string) string {
 		return nameColumn.Render(clip(safe(name), nameWidth)) + "  " +
 			engineColumn.Render(clip(safe(engine), engineWidth)) + "  " +
-			path
+			statusColumn.Render(status) + "  " + profilePath(path, pathWidth)
 	}
-	lines = append(lines, faint.Render(columns("  NAME", "ENGINE", "PATH")))
+	lines = append(lines, faint.Render(columns("  NAME", "ENGINE", "STATUS", "CONFIG PATH")))
 	rows := max(1, h-5)
-	position := max(0, slices.Index(indices, m.cursor))
+	position := slices.Index(indices, m.cursor)
 	start := max(0, position-rows+1)
+	focused := focusRow.Width(w)
 	for _, i := range indices[start:min(len(indices), start+rows)] {
 		p := m.config.Profiles[i]
-		mark := "○"
+		status := ""
 		if p.ID == m.config.Selected {
-			mark = "●"
+			status = "Selected"
 		}
-		label := columns(mark+" "+p.Name, p.Engine, p.Path)
+		mark := "  "
 		if i == m.cursor {
-			label = lipgloss.NewStyle().
-				Background(lipgloss.Color("#253550")).
-				Foreground(cyan).
-				Bold(true).
-				Width(w).
-				Render(label)
+			mark = focusMarker
 		}
-		lines = append(lines, label)
-	}
-	for len(lines) < h-3 {
-		lines = append(lines, "")
-	}
-	if m.hasFocusedProfile() {
-		p := m.config.Profiles[m.cursor]
-		state := "Enter to select"
-		if p.ID == m.config.Selected {
-			state = "Selected"
+		line := columns(mark+p.Name, p.Engine, status, p.Path)
+		if i == m.cursor {
+			line = focused.Render(line)
 		}
+		lines = append(lines, line)
+	}
+	if position >= 0 {
+		p := m.config.Profiles[indices[position]]
+		label := faint.Render("Focused  ") + strong.Render(safe(p.Name))
+		actions := actionHint("i", "details")
 		if source, ok := m.config.Subscription(p.SubscriptionID); ok {
-			state = clip(safe(source.Name)+" · r refresh", max(1, w/2))
+			label += faint.Render(" · " + safe(source.Name))
+			actions += "   " + actionHint("r", "refresh subscription")
 		}
-		lines = append(lines, faint.Render(strings.Repeat("─", w)),
-			spread(strong.Render(clip(safe(p.Name), max(8, w-14))), faint.Render(state), w),
-			faint.Render(clip(safe(p.Path), w)))
+		lines = append(lines,
+			panelRule(w),
+			spread(label, "  "+actions, w),
+			faint.Render("Config   "+profilePath(p.Path, w-9)),
+		)
 	}
 	return strings.Join(lines, "\n")
 }
 
+func profilePath(path string, width int) string {
+	path = safe(path)
+	if overflow := ansi.StringWidth(path) - width; overflow > 0 {
+		prefix := min(16, width/3)
+		return ansi.Truncate(path, prefix, "") + ansi.TruncateLeft(path, overflow+prefix+1, "…")
+	}
+	return path
+}
+
 func (m *Model) profilesView(w, h int) string {
-	title := fmt.Sprintf("PROFILES  /  %d of %d", len(m.visibleProfiles()), len(m.config.Profiles))
-	return box(title, m.profileBody(w-4, h-4), w, h)
+	return box("PROFILES", m.profileBody(w-4, h-4), w, h)
 }

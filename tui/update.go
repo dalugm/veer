@@ -135,10 +135,6 @@ func (m *Model) updateChecked(msg updateCheckedMsg) {
 }
 
 func (m *Model) updateKey(key string) tea.Cmd {
-	if key == "?" {
-		m.showHelp = true
-		return nil
-	}
 	if m.busy {
 		if key == "esc" && m.cancelWork != nil {
 			m.cancelWork()
@@ -152,6 +148,7 @@ func (m *Model) updateKey(key string) tea.Cmd {
 		if m.updates.checking {
 			m.updates.seq++
 			m.updates.checking, m.updates.status = false, "Update check cancelled."
+			return nil
 		}
 		m.updates.open = false
 	case "r":
@@ -176,7 +173,9 @@ func (m *Model) updateKey(key string) tea.Cmd {
 		m.updates.checking, m.updates.latest = false, nil
 		m.updates.releases, m.updates.cursor = nil, 0
 		m.updates.status = "Press r to check."
-		m.begin("Saving update channel…")
+		// Serialize settings writes without showing progress for this preference.
+		m.busy, m.bad = true, false
+		m.busyLabel, m.notice = "", ""
 		return m.save(c, "", false)
 	case "j", "down":
 		m.moveUpdateSelection(1)
@@ -186,6 +185,10 @@ func (m *Model) updateKey(key string) tea.Cmd {
 		m.moveUpdateSelection(-len(m.updates.releases))
 	case "end":
 		m.moveUpdateSelection(len(m.updates.releases))
+	case "ctrl+d":
+		m.moveUpdateSelection(max(1, (m.height-17)/2))
+	case "ctrl+u":
+		m.moveUpdateSelection(-max(1, (m.height-17)/2))
 	case "pgdown", "ctrl+f":
 		m.moveUpdateSelection(max(1, m.height-17))
 	case "pgup", "ctrl+b":
@@ -304,50 +307,67 @@ func (m *Model) updateInstalled(msg updateInstalledMsg) {
 }
 
 func (m *Model) updateView(w, h int) string {
-	stable, preview := "○ Stable", "○ Preview"
-	if m.config.CoreUpdateChannel == "preview" {
-		preview = "● Preview"
-	} else {
-		stable = "● Stable"
-	}
-	lines := []string{
-		faint.Render(
-			"Installed   ",
-		) + strong.Render(
-			"Xray "+safe(m.updates.current)+" · "+m.versionChannelLabel(m.version),
-		),
-		faint.Render("Channel     ") + stable + "    " + preview,
+	preview := m.config.CoreUpdateChannel == "preview"
+	version := strong.Render(
+		"Xray " + safe(m.updates.current) + " · " + m.versionChannelLabel(m.version),
+	)
+	channel := choiceLabel("Stable", !preview) + "   " + choiceLabel("Preview", preview)
+	details := []string{
+		faint.Render("Installed  ") + version,
+		faint.Render("Channel    ") + channel,
 	}
 	if m.availableBackup() != "" {
-		lines = append(lines, faint.Render("Rollback    ")+"b restore previous")
+		details = append(details, actionHint("b", "Restore previous version"))
 	}
-	count := len(m.updates.releases)
-	if count == 0 {
-		lines = append(lines, "", accent.Render(clip(safe(m.updates.status), w-4)))
+	if h-4-len(details) > 2 {
+		details = append(details, panelRule(w-4))
+	}
+	if count := len(m.updates.releases); count > 0 {
+		heading := fmt.Sprintf("RELEASES    %d/%d", m.updates.cursor+1, count)
+		details = append(
+			details,
+			strong.Render(
+				heading,
+			)+"    "+actionHint(
+				"r",
+				"check",
+			)+"   "+actionHint(
+				"Enter",
+				"install",
+			),
+		)
+		details = append(details, m.releaseList(w-4, h-4-len(details))...)
 	} else {
-		heading := fmt.Sprintf("Available releases    %d/%d", m.updates.cursor+1, count)
-		if m.width < 82 {
-			heading += "    r check · Enter install"
+		status := accent.Render(safe(m.updates.status))
+		if m.updates.status == "Press r to check." {
+			status = actionHint("r", "Check for releases")
 		}
-		lines = append(lines, "", faint.Render(heading))
-		rows := max(1, h-4-len(lines))
-		start := max(0, m.updates.cursor-rows+1)
-		for i := start; i < min(count, start+rows); i++ {
-			release := m.updates.releases[i]
-			channel := "Stable"
-			if release.Prerelease {
-				channel = "Preview"
-			}
-			row := fmt.Sprintf("%-18s  %s", safe(release.Version), channel)
-			if i == m.updates.cursor {
-				row = accent.Bold(true).Render("› " + row)
-			} else {
-				row = "  " + row
-			}
-			lines = append(lines, row)
-		}
+		details = append(details, status)
 	}
-	return box("XRAY UPDATE", strings.Join(lines, "\n"), w, h)
+	return box("XRAY UPDATE", strings.Join(details, "\n"), w, h)
+}
+
+func (m *Model) releaseList(width, rows int) []string {
+	count := len(m.updates.releases)
+	rows = max(1, rows)
+	start := max(0, m.updates.cursor-rows+1)
+	focused := focusRow.Width(width)
+	var lines []string
+	for i := start; i < min(count, start+rows); i++ {
+		release := m.updates.releases[i]
+		channel := "Stable"
+		if release.Prerelease {
+			channel = "Preview"
+		}
+		row := fmt.Sprintf("%-18s  %s", safe(release.Version), channel)
+		if i == m.updates.cursor {
+			row = focused.Render(clip(focusMarker+row, width))
+		} else {
+			row = "  " + row
+		}
+		lines = append(lines, row)
+	}
+	return lines
 }
 
 func (m *Model) selectedUpdate() *update.Release {

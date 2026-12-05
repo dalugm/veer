@@ -61,6 +61,9 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "1", "2", "3", "4", "5":
 		return m.switchTab(Page(msg.String()[0] - '1'))
+	case "?":
+		m.pendingG, m.showHelp = false, true
+		return nil
 	}
 	if m.updates.open {
 		m.pendingG = false
@@ -172,8 +175,6 @@ func (m *Model) pageKey(key string) tea.Cmd {
 				m.confirmation = "remove"
 			}
 		}
-	case "?":
-		m.showHelp = true
 	}
 	return nil
 }

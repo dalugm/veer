@@ -86,18 +86,52 @@ func TestNarrowFooterOnlyShowsHelp(t *testing.T) {
 		t.Fatalf("busy footer leaked on narrow screen:\n%s", view)
 	}
 	m.busy = false
-	for _, size := range [][2]int{{100, 32}} {
+	for _, size := range [][2]int{{82, 24}, {100, 32}} {
 		m.page = Profiles
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		view := ansi.Strip(m.View().Content)
-		for _, want := range []string{"add", "del", "connect", "Enter", "search"} {
+		for _, want := range []string{"add", "edit", "del", "connect", "Enter", "search", "? help"} {
 			if !strings.Contains(view, want) {
 				t.Fatalf("missing %q at %v:\n%s", want, size, view)
 			}
 		}
-		if !strings.Contains(view, "edit") {
-			t.Fatalf("missing edit at %v:\n%s", size, view)
+	}
+}
+
+func TestProfilesShowSelectionAndFocusedConfig(t *testing.T) {
+	m := newTestModel(t)
+	m.page = Profiles
+	path := "/configs/" + strings.Repeat("海外节点/", 12) + "office.json"
+	m.config.Profiles = []settings.Profile{
+		{ID: "home", Name: "Home", Engine: "xray", Path: "/configs/home.json"},
+		{ID: "office", Name: "Office", Engine: "xray", Path: path},
+	}
+	m.config.Selected = "home"
+	press(m, 'j')
+
+	for _, size := range [][2]int{{60, 19}, {120, 36}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		view := ansi.Strip(m.View().Content)
+		for _, want := range []string{"CONFIG PATH", "› Office", "Focused  Office", "office.json"} {
+			if !strings.Contains(view, want) {
+				t.Fatalf("missing %q at %v:\n%s", want, size, view)
+			}
 		}
+		for line := range strings.SplitSeq(view, "\n") {
+			if ansi.StringWidth(line) > size[0] {
+				t.Fatalf("line overflow at %v: %s", size, line)
+			}
+			if strings.Contains(line, "Selected") && !strings.Contains(line, "Home") {
+				t.Fatalf("cursor was displayed as the selected profile: %s", line)
+			}
+		}
+		if !strings.Contains(view, "Selected") {
+			t.Fatalf("selected profile not marked at %v:\n%s", size, view)
+		}
+	}
+	press(m, 'i')
+	if !m.showDetails || !strings.Contains(strings.Join(m.detailLines(240), "\n"), path) {
+		t.Fatal("details did not show the full focused path")
 	}
 }
 
