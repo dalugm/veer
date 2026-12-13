@@ -15,10 +15,10 @@ import (
 // Keep only the display data for the active connection. Settings and
 // subscription refreshes can change the next launch while Xray is running.
 type connectionDetails struct {
-	profile     settings.Profile
-	source      settings.Subscription
-	info        engine.Info
-	binary, dns string
+	profile              settings.Profile
+	source               settings.Subscription
+	info                 engine.Info
+	binary, dns, version string
 }
 
 func (m *Model) selectedDetails() connectionDetails {

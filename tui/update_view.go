@@ -20,12 +20,12 @@ func (m *Model) updateView(w, h int) string {
 	width := w - 4
 	preview := m.updateChannelLabel() == "Preview"
 	version := strong.Render(
-		"Xray " + safe(m.updates.current) + " · " + m.versionChannelLabel(m.version),
+		"Xray " + safe(m.installedVersion()) + " · " + m.versionChannelLabel(m.version),
 	)
 	channel := choiceLabel("Stable", !preview) + "   " + choiceLabel("Preview", preview)
 	details := []string{fieldRow("Installed", version)}
-	if m.runningVersion != "" && h >= 12 {
-		details = append(details, fieldRow("Running", m.versionLabel(m.runningVersion)))
+	if m.activeConnection != nil && h >= 12 {
+		details = append(details, fieldRow("Running", m.versionLabel(m.activeConnection.version)))
 	}
 	details = append(details, fieldRow("Channel", channel))
 	if m.availableBackup() != "" {
@@ -46,12 +46,20 @@ func (m *Model) updateView(w, h int) string {
 
 func (m *Model) releasePrompt(width, rows int, preview bool) string {
 	status := safe(m.updates.status)
+	switch m.updates.activation {
+	case awaitingRestart:
+		status = "Updated to " + m.installedVersion() + ". Restart connection to apply."
+	case readyToConnect:
+		status = "Updated to " + m.installedVersion() + ". Ready to connect."
+	case updateActive:
+		status = "Updated to " + m.installedVersion() + ". Active."
+	}
 	switch {
 	case m.busy && m.downloads != nil:
 		return promptBlock(width, rows, accent.Render(safe(m.busyLabel)))
-	case m.updates.checking:
+	case m.updates.checking():
 		return promptBlock(width, rows, accent.Render(status))
-	case status == "Press r to check.":
+	case status == "":
 		scope := "Stable releases only"
 		if preview {
 			scope = "Stable and pre-release versions"

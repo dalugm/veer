@@ -28,7 +28,7 @@ func (m *Model) View() tea.View {
 		return m.screen(fit(m.helpView(w, h), w, h))
 	}
 	header := accent.Bold(true).Render("  V E E R") + faint.Render("  /  where to next?")
-	if m.updates.latest != nil {
+	if len(m.updates.releases) > 0 {
 		header = accent.Bold(true).
 			Render("  V E E R") +
 			faint.Render(
@@ -117,7 +117,7 @@ func (m *Model) View() tea.View {
 		if len(m.updates.releases) > 0 {
 			footer = " ↑/↓ version   ←/→ channel   r check   Enter install   ? help   Esc back"
 		}
-		if m.updates.checking {
+		if m.updates.checking() {
 			footer = " ←/→ channel   ? help   Esc cancel"
 		}
 	}

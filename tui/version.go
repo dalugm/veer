@@ -5,50 +5,72 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/dalugm/veer/engine"
 	update "github.com/dalugm/veer/engine/coreupdate"
 )
 
-func (m *Model) checkVersion() tea.Cmd {
-	ctx, cancel := m.begin("Checking Xray version…")
-	binary := m.config.EnginePath
-	return m.workers.track(func() tea.Msg {
-		defer cancel()
-		v, err := readVersion(ctx, binary)
-		if err != nil {
-			return actionMsg{err: err}
-		}
-		return actionMsg{version: v, notice: v}
-	})
+type engineVersionMsg struct {
+	binary, version string
+	seq             uint64
+	manual          bool
+	err             error
 }
 
-func (m *Model) loadVersion() tea.Cmd {
+// Manual probes own the foreground operation. A startup probe must not
+// change the notice or finish an unrelated operation.
+func (m *Model) probeVersion(manual bool) tea.Cmd {
+	ctx := m.ctx
+	var cancel context.CancelFunc
+	if manual {
+		ctx, cancel = m.begin("Checking Xray version…")
+	}
 	m.coreVersionSeq++
-	seq := m.coreVersionSeq
-	ctx, binary := m.ctx, m.config.EnginePath
+	seq, binary, read := m.coreVersionSeq, m.config.EnginePath, m.readVersion
 	return m.workers.track(func() tea.Msg {
-		v, err := readVersion(ctx, binary)
-		if err != nil {
-			v = "Unavailable"
+		if cancel != nil {
+			defer cancel()
 		}
-		return engineVersionMsg{binary: binary, version: v, seq: seq}
+		v, err := read(ctx, binary)
+		return engineVersionMsg{
+			binary:  binary,
+			version: v,
+			seq:     seq,
+			manual:  manual,
+			err:     err,
+		}
 	})
 }
 
-func readVersion(ctx context.Context, binary string) (string, error) {
-	return engine.Version(ctx, binary)
+func (m *Model) versionResult(msg engineVersionMsg) {
+	if msg.manual {
+		m.busy, m.cancelWork = false, nil
+		m.bad, m.notice = msg.err != nil, msg.version
+		if msg.err != nil {
+			m.notice = msg.err.Error()
+			return
+		}
+	}
+	if msg.binary != m.config.EnginePath || msg.seq != m.coreVersionSeq {
+		return
+	}
+	if msg.err != nil {
+		msg.version = "Unavailable"
+	}
+	if m.version != "Checking…" &&
+		update.ParseVersion(m.version) != update.ParseVersion(msg.version) {
+		m.updates.reset()
+	}
+	m.version = msg.version
 }
 
-func (m *Model) setDiskVersion(version string) {
-	current := update.ParseVersion(version)
-	if current == "" {
-		current = "Unavailable"
+// Derive the install target and label from the same version output.
+func (m *Model) installedVersion() string {
+	if m.version == "Checking…" {
+		return m.version
 	}
-	if current != m.updates.current && m.updates.current != "Checking…" {
-		m.resetReleases()
-		m.updates.restartPending = false
+	if version := update.ParseVersion(m.version); version != "" {
+		return version
 	}
-	m.version, m.updates.current = version, current
+	return "Unavailable"
 }
 
 // Keep release status by version so installing a new core does not relabel
@@ -82,9 +104,9 @@ func (m *Model) versionChannelLabel(output string) string {
 func (m *Model) coreLabel() string {
 	version := m.version
 	if m.running() {
-		version = m.runningVersion
-		if version == "" {
-			version = "Unavailable"
+		version = "Unavailable"
+		if m.activeConnection != nil {
+			version = m.activeConnection.version
 		}
 	}
 	return m.versionLabel(version)

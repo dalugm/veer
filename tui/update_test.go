@@ -84,8 +84,8 @@ func updaterModel(t *testing.T) (*Model, *fakeUpdater) {
 	t.Helper()
 	m := newTestModel(t)
 	f := &fakeUpdater{releases: []update.Release{{Version: "v1.1.0"}}}
-	m.updates.client, m.updates.current = f, "v1.0.0"
-	m.updates.readVersion = func(context.Context, string) (string, error) { return "v1.0.0", nil }
+	m.updates.client, m.version = f, "Xray 1.0.0"
+	m.readVersion = func(context.Context, string) (string, error) { return "v1.0.0", nil }
 	m.page = Tools
 	return m, f
 }
@@ -122,7 +122,7 @@ func TestUpdaterRequiresCheckAndExplicitConfirmation(t *testing.T) {
 		t.Fatal("blocking check inside Update")
 	}
 	runCommands(m, cmd)
-	if m.updates.latest == nil || f.channel != update.Stable || f.installs != 0 {
+	if len(m.updates.releases) == 0 || f.channel != update.Stable || f.installs != 0 {
 		t.Fatal("check failed or downloaded binary")
 	}
 	press(m, 'u')
@@ -139,7 +139,7 @@ func TestUpdaterRequiresCheckAndExplicitConfirmation(t *testing.T) {
 		t.Fatal("blocking install inside Update")
 	}
 	runCommands(m, cmd)
-	if f.installs != 1 || m.updates.current != "v1.1.0" || m.busy {
+	if f.installs != 1 || m.installedVersion() != "v1.1.0" || m.busy {
 		t.Fatalf("install result: %+v", m.updates)
 	}
 	if !strings.Contains(ansi.Strip(m.View().Content), "Updated") {
@@ -182,7 +182,7 @@ func TestOfflineRestoreRequiresConfirmationAndPersistsBackup(t *testing.T) {
 	press(reopened, 'b')
 	_, cmd = reopened.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	runCommands(reopened, cmd)
-	if f.restores != 1 || f.checks != 1 || reopened.updates.current != "v1.0.0" {
+	if f.restores != 1 || f.checks != 1 || reopened.installedVersion() != "v1.0.0" {
 		t.Fatal("offline restore failed or checked network")
 	}
 	c, err := settings.Load(m.path)
@@ -200,7 +200,7 @@ func TestBackgroundUpdateCheckPreservesOperationAndIgnoresStaleChannel(t *testin
 	cmd := m.checkUpdate()
 	m.busy, m.notice = true, "Connecting"
 	m.Update(cmd())
-	if !m.busy || m.notice != "Connecting" || m.updates.latest == nil {
+	if !m.busy || m.notice != "Connecting" || len(m.updates.releases) == 0 {
 		t.Fatal("background result interfered with operation")
 	}
 	m.busy = false
@@ -208,7 +208,7 @@ func TestBackgroundUpdateCheckPreservesOperationAndIgnoresStaleChannel(t *testin
 	m.config.CoreUpdateChannel = "preview"
 	m.checkUpdate()
 	m.Update(old)
-	if m.updates.latest != nil || !m.updates.checking {
+	if len(m.updates.releases) > 0 || !m.updates.checking() {
 		t.Fatal("stale check changed current channel")
 	}
 }
@@ -224,7 +224,7 @@ func TestEscapeCancelsCheckBeforeLeavingUpdater(t *testing.T) {
 	esc := tea.KeyPressMsg{Code: tea.KeyEscape}
 	m.Update(esc)
 	m.Update(result)
-	if !m.updates.open || m.updates.checking || len(m.updates.releases) > 0 {
+	if !m.updates.open || m.updates.checking() || len(m.updates.releases) > 0 {
 		t.Fatal("cancelling a check should keep the updater open and ignore its result")
 	}
 	m.Update(esc)
@@ -315,15 +315,6 @@ func TestFailedChannelSaveDiscardsQueuedCheck(t *testing.T) {
 	}
 }
 
-func TestManualVersionRefreshInvalidatesOldReleases(t *testing.T) {
-	m, f := updaterModel(t)
-	runCommands(m, m.checkUpdate())
-	m.Update(actionMsg{version: "Xray 2.0.0"})
-	if m.updates.current != "v2.0.0" || m.selectedUpdate() != nil || f.checks != 1 {
-		t.Fatal("disk version did not invalidate old releases")
-	}
-}
-
 type updateRunningBackend struct{ idleBackend }
 
 func (updateRunningBackend) Snapshot() session.Snapshot {
@@ -346,7 +337,7 @@ func TestUpdaterKeepsActiveSessionAndRecoversFromFailure(t *testing.T) {
 	f.err = errors.New("checksum mismatch")
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	runCommands(m, cmd)
-	if !m.bad || m.busy || m.updates.current != "v1.0.0" || m.updates.latest == nil {
+	if !m.bad || m.busy || m.installedVersion() != "v1.0.0" || len(m.updates.releases) == 0 {
 		t.Fatal("failed update lost retry state")
 	}
 	f.err = nil
@@ -356,13 +347,13 @@ func TestUpdaterKeepsActiveSessionAndRecoversFromFailure(t *testing.T) {
 	}
 	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	runCommands(m, cmd)
-	if !m.running() || !m.updates.restartPending || f.installs != 2 ||
+	if !m.running() || m.updates.activation != awaitingRestart || f.installs != 2 ||
 		!strings.Contains(m.notice, "restart") {
 		t.Fatal("live update did not preserve connection and request restart")
 	}
 	m.backend = idleBackend{}
 	m.Update(sessionMsg{})
-	if m.updates.restartPending {
+	if m.updates.activation == awaitingRestart {
 		t.Fatal("restart notice retained after old session stopped")
 	}
 }
@@ -424,11 +415,11 @@ func TestQuitCancelsUpdateCheckAndQueuedInstall(t *testing.T) {
 		t.Fatal("quit left background request active")
 	}
 	m.Update(msg)
-	if m.updates.latest != nil {
+	if len(m.updates.releases) > 0 {
 		t.Fatal("late result accepted after quit")
 	}
 	m.workers.close()
-	m.updates.latest = &f.releases[0]
+	m.updates.releases = f.releases
 	queued := m.installUpdate()
 	if queued != nil {
 		queued()
@@ -446,7 +437,7 @@ func TestStartupDoesNotCheckUpdates(t *testing.T) {
 		t.Fatal("Init performed blocking I/O")
 	}
 	runCommands(m, cmd)
-	if f.checks != 0 || f.installs != 0 || m.updates.latest != nil || m.updates.checking {
+	if f.checks != 0 || f.installs != 0 || len(m.updates.releases) > 0 || m.updates.checking() {
 		t.Fatal("startup checked updates without pressing r")
 	}
 }
@@ -458,11 +449,11 @@ func TestChangedCoreIgnoresOldUpdateResult(t *testing.T) {
 	c.EnginePath = "another-core"
 	_, next := m.Update(actionMsg{config: &c})
 	m.Update(old)
-	if m.updates.latest != nil || m.updates.checking {
+	if len(m.updates.releases) > 0 || m.updates.checking() {
 		t.Fatal("old core result changed candidate")
 	}
 	runCommands(m, next)
-	if f.checks != 1 || m.updates.status != "Press r to check." {
+	if f.checks != 1 || !strings.Contains(m.updateView(100, 20), "Check for releases") {
 		t.Fatal("changing core automatically checked updates")
 	}
 }
@@ -486,7 +477,6 @@ func TestOldVersionProbeCannotOverwriteUpdatedCore(t *testing.T) {
 func TestInstalledChannelIndependentOfUpdateFilter(t *testing.T) {
 	m, _ := updaterModel(t)
 	m.version = "Xray 26.10.21"
-	m.updates.current = "v26.10.21"
 	m.rememberVersionChannel(m.version, update.Preview)
 	m.config.CoreUpdateChannel = "stable"
 	if view := ansi.Strip(

@@ -27,7 +27,7 @@ func TestSelectedVersionIsConfirmedAndInstalled(t *testing.T) {
 	}
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	runCommands(m, cmd)
-	if f.installs != 1 || m.updates.current != "v1.1.0" {
+	if f.installs != 1 || m.installedVersion() != "v1.1.0" {
 		t.Fatal("selected older candidate was not installed")
 	}
 }
@@ -60,7 +60,7 @@ func TestVersionListScrollsAndResetsOnChannelChange(t *testing.T) {
 	}
 	press(m, 'j')
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
-	if len(m.updates.releases) != 0 || m.selectedUpdate() != nil {
+	if len(m.updates.releases) != 0 || m.updates.selected() != nil {
 		t.Fatal("channel change kept a stale selection")
 	}
 	runCommands(m, cmd)

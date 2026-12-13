@@ -70,7 +70,7 @@ type Model struct {
 	cancelWork                       context.CancelFunc
 	version                          string
 	versionChannels                  map[string]update.Channel
-	runningVersion                   string
+	readVersion                      func(context.Context, string) (string, error)
 	activeConnection                 *connectionDetails
 	info                             engine.Info
 	phase                            int
@@ -89,7 +89,6 @@ type (
 		config     *settings.Config
 		closeForm  bool
 		info       engine.Info
-		version    string
 	}
 )
 
@@ -107,10 +106,6 @@ type restartStoppedMsg struct {
 }
 
 type (
-	engineVersionMsg struct {
-		binary, version string
-		seq             uint64
-	}
 	prepareMsg struct {
 		options engine.Options
 		info    engine.Info
@@ -127,13 +122,9 @@ func New(ctx context.Context, path string, backend privilege.Backend) (*Model, e
 		return nil, err
 	}
 	m := &Model{
-		geoDir: engine.GeoDirectory(c.EnginePath, settings.GeoDirectory(path)),
-		updates: appUpdate{
-			client:      update.New(),
-			current:     "Checking…",
-			readVersion: readVersion,
-			status:      "Press r to check.",
-		},
+		geoDir:             engine.GeoDirectory(c.EnginePath, settings.GeoDirectory(path)),
+		updates:            appUpdate{client: update.New()},
+		readVersion:        engine.Version,
 		ctx:                ctx,
 		preflight:          session.Preflight,
 		checkAuthorization: privilege.AuthorizationCached,
@@ -153,7 +144,7 @@ func New(ctx context.Context, path string, backend privilege.Backend) (*Model, e
 
 // Init starts session updates and local core/version queries.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(tick(), m.loadVersion(), m.loadGeoInfo())
+	return tea.Batch(tick(), m.probeVersion(false), m.loadGeoInfo())
 }
 
 func tick() tea.Cmd {

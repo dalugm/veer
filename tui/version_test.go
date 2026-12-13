@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -60,5 +61,45 @@ func TestReleaseLabelsKeepRunningAndInstalledVersionsSeparate(t *testing.T) {
 	}})
 	if got := m.versionChannelLabel(m.version); got != "Stable" {
 		t.Fatal("lost restored release label: " + got)
+	}
+}
+
+func TestActivationTracksOnlyTheInstalledBuild(t *testing.T) {
+	u := appUpdate{activation: awaitingRestart}
+	u.stopped()
+	if u.activation != readyToConnect {
+		t.Fatal("stop should keep the installed build ready")
+	}
+	u.started("Xray 1.0.0", "v1.1.0")
+	if u.activation != noInstall {
+		t.Fatal("different build reported as updated")
+	}
+	u.started("Xray 1.1.0", "v1.1.0")
+	if u.activation != noInstall {
+		t.Fatal("ordinary connection reported an installation")
+	}
+	u.activation = readyToConnect
+	u.started("Xray 1.1.0", "v1.1.0")
+	if u.activation != updateActive {
+		t.Fatal("matching installed version did not become active")
+	}
+	u.stopped()
+	if u.activation != noInstall {
+		t.Fatal("disconnected build still active")
+	}
+}
+
+func TestVersionProbeDoesNotRestoreStaleReleases(t *testing.T) {
+	m, f := updaterModel(t)
+	old := m.probeVersion(false)()
+	runCommands(m, m.checkUpdate())
+	if m.updates.selected() == nil {
+		t.Fatal("missing release")
+	}
+	m.readVersion = func(context.Context, string) (string, error) { return "Xray 2.0.0", nil }
+	runCommands(m, m.probeVersion(true))
+	m.Update(old)
+	if m.installedVersion() != "v2.0.0" || m.updates.selected() != nil || m.busy || f.checks != 1 {
+		t.Fatalf("stale probe restored an old release or changed status: %s", m.notice)
 	}
 }

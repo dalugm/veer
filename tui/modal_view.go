@@ -62,9 +62,9 @@ func (m *Model) confirmView(w, h int) string {
 		}
 	case "update":
 		title = "Install Xray update?"
-		if selected := m.selectedUpdate(); selected != nil {
+		if selected := m.updates.selected(); selected != nil {
 			body = safe(
-				m.updates.current,
+				m.installedVersion(),
 			) + " → " + safe(
 				selected.Version,
 			) + "\n" + safe(m.config.EnginePath) + "\nDownload, verify and replace the configured Xray core."
@@ -83,7 +83,7 @@ func (m *Model) confirmView(w, h int) string {
 	case "restart-update":
 		title = "Restart connection now?"
 		body = "Xray " + safe(
-			m.updates.current,
+			m.installedVersion(),
 		) + " is installed.\nRestart briefly disconnects to apply the new core.\nChoose Later to keep the current core running."
 		accept, decline = "[ y / Enter ] Restart", "[ n / Esc ] Later"
 

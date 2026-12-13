@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	update "github.com/dalugm/veer/engine/coreupdate"
 	"github.com/dalugm/veer/session"
 	"github.com/dalugm/veer/settings"
 )
@@ -50,9 +49,6 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.channelSaved(msg)
 	case updateInstalledMsg:
 		m.updateInstalled(msg)
-		if msg.err == nil && m.running() {
-			m.confirmation = "restart-update"
-		}
 		return m, nil
 	case restartStoppedMsg:
 		cancelled := msg.ctx.Err() != nil
@@ -94,9 +90,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case engineVersionMsg:
-		if msg.binary == m.config.EnginePath && msg.seq == m.coreVersionSeq {
-			m.setDiskVersion(msg.version)
-		}
+		m.versionResult(msg)
 		return m, nil
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -172,20 +166,14 @@ func (m *Model) actionResult(msg actionMsg) tea.Cmd {
 			m.info = msg.info
 			if changedCore {
 				m.version = "Checking…"
-				m.updates.current = "Checking…"
-				m.updates.restartPending = false
-				refresh = m.loadVersion()
+				refresh = m.probeVersion(false)
 			}
 			if changedChannel || changedCore {
-				m.resetReleases()
+				m.updates.reset()
 			}
 		}
 		if msg.closeForm {
 			m.form = nil
-		}
-		if msg.version != "" {
-			m.coreVersionSeq++
-			m.setDiskVersion(msg.version)
 		}
 	}
 	if msg.err == nil && msg.geoUpdated {
@@ -201,17 +189,10 @@ func (m *Model) sessionResult(msg sessionMsg) tea.Cmd {
 	m.refreshSnapshot()
 	m.observeTraffic(time.Now())
 	if msg.started && msg.err == nil && m.snapshot.State == session.Running {
-		m.runningVersion = msg.version
 		details := m.selectedDetails()
+		details.version = msg.version
 		m.activeConnection = &details
-		if m.updates.recentInstall {
-			if update.ParseVersion(msg.version) == m.updates.current {
-				m.updates.status = "Updated to " + m.updates.current + ". Active."
-			} else {
-				m.updates.recentInstall = false
-				m.updates.status = "Press r to check."
-			}
-		}
+		m.updates.started(msg.version, m.installedVersion())
 	}
 	m.bad = msg.err != nil
 	if msg.err != nil {
@@ -234,14 +215,6 @@ func (m *Model) refreshSnapshot() {
 	if m.snapshot.State != session.Stopped && m.snapshot.State != session.Failed {
 		return
 	}
-	if m.updates.recentInstall {
-		if m.updates.restartPending {
-			m.updates.status = "Updated to " + m.updates.current + ". Ready to connect."
-		} else if m.activeConnection != nil {
-			m.updates.recentInstall = false
-			m.updates.status = "Press r to check."
-		}
-	}
-	m.updates.restartPending = false
-	m.runningVersion, m.activeConnection = "", nil
+	m.activeConnection = nil
+	m.updates.stopped()
 }

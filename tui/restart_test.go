@@ -70,7 +70,7 @@ func restartModel(t *testing.T) (*Model, *restartBackend) {
 	m.preflight = func(_ context.Context, o engine.Options) (engine.Info, error) {
 		return engine.Inspect(o.Config)
 	}
-	m.runningVersion, m.version = "Xray 1.0.0", "Xray 1.0.0"
+	m.version = "Xray 1.0.0"
 	m.rememberVersionChannel(m.version, update.Stable)
 	path := filepath.Join(t.TempDir(), "profile.json")
 	if err := os.WriteFile(
@@ -84,7 +84,9 @@ func restartModel(t *testing.T) (*Model, *restartBackend) {
 	}
 	m.config.Profiles = []settings.Profile{{ID: "one", Engine: "xray", Path: path}}
 	m.config.Selected = "one"
-	m.updates.readVersion = func(context.Context, string) (string, error) { return "Xray 1.1.0", nil }
+	m.info = inspectSelected(m.config)
+	m.Update(sessionMsg{started: true, version: m.version})
+	m.readVersion = func(context.Context, string) (string, error) { return "Xray 1.1.0", nil }
 	return m, b
 }
 
@@ -102,7 +104,7 @@ func TestUpdatePromptsAndKeepsRunningVersionUntilRestart(t *testing.T) {
 			t.Fatal("installation restarted or changed running version")
 		}
 		// A subsequent disk version probe must not change the running version.
-		m.Update(actionMsg{version: "Xray 1.1.0"})
+		runCommands(m, m.probeVersion(true))
 		if m.coreLabel() != "Xray 1.0.0 · Stable" {
 			t.Fatal("disk version replaced running version")
 		}
@@ -125,11 +127,11 @@ func TestUpdatePromptsAndKeepsRunningVersionUntilRestart(t *testing.T) {
 				m.notice,
 			)
 		}
-		if !strings.Contains(m.updates.status, "Active.") {
+		if !strings.Contains(m.updateView(100, 20), "Active.") {
 			t.Fatal("update status did not reflect successful restart")
 		}
 		runCommands(m, m.stop(false))
-		if m.updates.status != "Press r to check." {
+		if !strings.Contains(m.updateView(100, 20), "Check for releases") {
 			t.Fatal("active update notice remained after disconnect")
 		}
 	}
@@ -157,7 +159,7 @@ func TestRestartFailureAndCancellationDoNotStartAnotherCore(t *testing.T) {
 		if kind == "stop failure" && m.coreLabel() != "Xray 1.0.0 · Stable" {
 			t.Fatal("failed stop lost running version")
 		}
-		if kind == "start failure" && (m.runningVersion != "" || !m.bad) {
+		if kind == "start failure" && (m.activeConnection != nil || !m.bad) {
 			t.Fatal("failed new core shown as running")
 		}
 	}
@@ -165,7 +167,7 @@ func TestRestartFailureAndCancellationDoNotStartAnotherCore(t *testing.T) {
 
 func TestOverviewPreservesRunningPrereleaseVersion(t *testing.T) {
 	m, _ := restartModel(t)
-	m.runningVersion = "Xray 1.2.0 (Xray, Penetrates Everything.) v1.2.0-rc.2 (go1.27 darwin/arm64)"
+	m.activeConnection.version = "Xray 1.2.0 (Xray, Penetrates Everything.) v1.2.0-rc.2 (go1.27 darwin/arm64)"
 	m.Update(
 		updateInstalledMsg{result: update.Result{Version: "v1.2.0", VersionOutput: "Xray 1.2.0"}},
 	)
@@ -215,9 +217,8 @@ func TestOverviewRetainsLaunchDetailsUntilDisconnect(t *testing.T) {
 	m.config.Profiles[0].Name = "Current"
 	m.config.DNSMode = "auto"
 	m.info = engine.Info{TUN: true, TUNIPv4: true}
-	m.updates.current = "v1.0.0"
 	m.Update(sessionMsg{started: true, version: "Xray 1.0.0"})
-	if m.updates.status != "Press r to check." {
+	if !strings.Contains(m.updateView(100, 20), "Check for releases") {
 		t.Fatalf("ordinary start reported an update: %s", m.updates.status)
 	}
 	before := strings.Join(m.detailLines(200), "\n")

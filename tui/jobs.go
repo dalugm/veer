@@ -51,7 +51,7 @@ func (j *jobs) resume() {
 // Call after cancelling the application context and before stopping the backend.
 func (m *Model) Shutdown() {
 	m.clearArchiveSearch()
-	m.cancelUpdateCheck()
+	m.updates.cancelCheck()
 	if m.pathCancel != nil {
 		m.pathCancel()
 	}

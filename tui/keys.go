@@ -142,7 +142,7 @@ func (m *Model) pageKey(key string) tea.Cmd {
 			return m.refreshSubscription()
 		}
 	case "v":
-		return m.checkVersion()
+		return m.probeVersion(true)
 	case "g":
 		if m.page == Tools {
 			return m.openGeo()

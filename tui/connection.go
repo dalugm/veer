@@ -110,7 +110,7 @@ func (m *Model) runStart(o engine.Options) tea.Cmd {
 	m.logOffset = 0
 	m.clearArchiveSearch()
 	ctx, cancel := m.begin("Starting Xray…")
-	read := m.updates.readVersion
+	read := m.readVersion
 	return m.workers.track(func() tea.Msg {
 		version, versionErr := read(ctx, o.Binary)
 		if versionErr != nil || version == "" {
@@ -173,7 +173,7 @@ func (m *Model) stop(quit bool) tea.Cmd {
 }
 
 func (m *Model) quit() tea.Cmd {
-	m.cancelUpdateCheck()
+	m.updates.cancelCheck()
 	m.clearArchiveSearch()
 	m.clearPathCompletion()
 	m.quitting = true

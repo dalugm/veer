@@ -24,20 +24,47 @@ type releaseUpdater interface {
 	Restore(context.Context, string, string, string) (update.Result, error)
 }
 
+type activationState uint8
+
+const (
+	noInstall activationState = iota
+	awaitingRestart
+	readyToConnect
+	updateActive
+)
+
 type appUpdate struct {
-	client                  releaseUpdater
-	current, status, binary string
-	readVersion             func(context.Context, string) (string, error)
-	latest                  *update.Release
-	releases                []update.Release
-	cursor                  int
-	open, checking          bool
-	restartPending          bool
-	recentInstall           bool
-	pendingChannel          string
-	checkAfterSave          bool
-	seq                     uint64
-	cancel                  context.CancelFunc
+	client         releaseUpdater
+	status, binary string
+	releases       []update.Release
+	cursor         int
+	open           bool
+	activation     activationState
+	pendingChannel string
+	checkAfterSave bool
+	seq            uint64
+	cancel         context.CancelFunc
+}
+
+// Only a core installed in this process can transition to active.
+func (u *appUpdate) started(running, installed string) {
+	if u.activation == noInstall {
+		return
+	}
+	if update.ParseVersion(running) == installed {
+		u.activation = updateActive
+	} else {
+		u.activation = noInstall
+	}
+}
+
+func (u *appUpdate) stopped() {
+	switch u.activation {
+	case awaitingRestart:
+		u.activation = readyToConnect
+	case updateActive:
+		u.activation = noInstall
+	}
 }
 
 type updateCheckedMsg struct {
@@ -56,32 +83,32 @@ type updateInstalledMsg struct {
 	saveErr error
 }
 
-func (m *Model) cancelUpdateCheck() {
-	if m.updates.cancel != nil {
-		m.updates.cancel()
-		m.updates.cancel = nil
+func (u *appUpdate) checking() bool { return u.cancel != nil }
+
+func (u *appUpdate) cancelCheck() {
+	if u.cancel != nil {
+		u.cancel()
+		u.cancel = nil
 	}
+	u.seq++
 }
 
-func (m *Model) resetReleases() {
-	m.cancelUpdateCheck()
-	m.updates.seq++
-	m.updates.checking, m.updates.latest = false, nil
-	m.updates.releases, m.updates.cursor = nil, 0
-	m.updates.status = "Press r to check."
-	m.updates.recentInstall = false
+func (u *appUpdate) reset() {
+	u.cancelCheck()
+	u.releases, u.cursor = nil, 0
+	u.status, u.binary, u.activation = "", "", noInstall
 }
 
 func (m *Model) checkUpdate() tea.Cmd {
 	if m.updates.client == nil {
 		return nil
 	}
-	m.resetReleases()
-	m.updates.checking, m.updates.status = true, "Checking GitHub releases…"
+	m.updates.reset()
+	m.updates.status = "Checking GitHub releases…"
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.updates.cancel = cancel
 	seq, channel := m.updates.seq, update.Channel(m.config.CoreUpdateChannel)
-	client, binary, read := m.updates.client, m.config.EnginePath, m.updates.readVersion
+	client, binary, read := m.updates.client, m.config.EnginePath, m.readVersion
 	return m.workers.track(func() tea.Msg {
 		defer cancel()
 		v, err := read(ctx, binary)
@@ -108,38 +135,34 @@ func (m *Model) updateChecked(msg updateCheckedMsg) {
 		msg.binary != m.config.EnginePath {
 		return
 	}
-	m.cancelUpdateCheck()
-	m.updates.checking, m.updates.latest = false, nil
-	m.updates.releases, m.updates.cursor = msg.releases, 0
-	if msg.err != nil {
-		m.updates.releases = nil
-	}
-	if len(m.updates.releases) > 0 {
-		m.updates.latest = &m.updates.releases[0]
-	}
-	m.rememberVersionChannel(msg.version, msg.installedChannel)
-	m.updates.binary = msg.binary
-	m.updates.current = update.ParseVersion(msg.version)
-	if m.updates.current == "" {
-		m.updates.current = "Unavailable"
-	}
+	m.updates.checked(msg)
 	if msg.version != "" {
 		m.coreVersionSeq++
 		m.version = msg.version
+		m.rememberVersionChannel(msg.version, msg.installedChannel)
 	}
+}
+
+func (u *appUpdate) checked(msg updateCheckedMsg) {
+	u.cancelCheck()
+	u.releases, u.cursor = msg.releases, 0
+	if msg.err != nil {
+		u.releases = nil
+	}
+	u.binary = msg.binary
 	switch {
 	case errors.Is(msg.err, update.ErrUnknownVersion):
-		m.updates.status = "Check the Xray path/version in Settings."
+		u.status = "Check the Xray path/version in Settings."
 	case errors.Is(msg.err, context.Canceled):
-		m.updates.status = "Update check cancelled."
+		u.status = "Update check cancelled."
 	case msg.err != nil:
-		m.updates.status = "Check failed: " + msg.err.Error()
-	case m.updates.latest != nil:
-		m.updates.status = "Choose a version to install."
-	case update.Channel(m.config.CoreUpdateChannel) == update.Stable:
-		m.updates.status = "No newer stable release."
+		u.status = "Check failed: " + msg.err.Error()
+	case len(u.releases) > 0:
+		u.status = "Choose a version to install."
+	case msg.channel == update.Stable:
+		u.status = "No newer stable release."
 	default:
-		m.updates.status = "No newer release."
+		u.status = "No newer release."
 	}
 }
 
@@ -161,7 +184,7 @@ func (m *Model) chooseChannel(channel string) tea.Cmd {
 	if channel == m.config.CoreUpdateChannel {
 		return nil
 	}
-	m.resetReleases()
+	m.updates.reset()
 	m.busy, m.bad = true, false
 	m.busyLabel, m.notice = "", ""
 	m.updates.pendingChannel = channel
@@ -202,17 +225,16 @@ func (m *Model) updateKey(key string) tea.Cmd {
 	switch key {
 	case "esc", "q":
 		m.updates.checkAfterSave = false
-		m.cancelUpdateCheck()
-		if m.updates.checking {
-			m.updates.seq++
-			m.updates.checking, m.updates.status = false, "Update check cancelled."
+		if m.updates.checking() {
+			m.updates.cancelCheck()
+			m.updates.status = "Update check cancelled."
 			return nil
 		}
 		m.updates.open = false
 	case "r":
 		if m.updates.pendingChannel != "" {
 			m.updates.checkAfterSave = true
-		} else if !m.updates.checking {
+		} else if !m.updates.checking() {
 			return m.checkUpdate()
 		}
 	case "b":
@@ -224,23 +246,23 @@ func (m *Model) updateKey(key string) tea.Cmd {
 	case "l", "right":
 		return m.chooseChannel("preview")
 	case "j", "down":
-		m.moveUpdateSelection(1)
+		m.updates.move(1)
 	case "k", "up":
-		m.moveUpdateSelection(-1)
+		m.updates.move(-1)
 	case "home":
-		m.moveUpdateSelection(-len(m.updates.releases))
+		m.updates.move(-len(m.updates.releases))
 	case "end":
-		m.moveUpdateSelection(len(m.updates.releases))
+		m.updates.move(len(m.updates.releases))
 	case "ctrl+d":
-		m.moveUpdateSelection(max(1, (m.height-17)/2))
+		m.updates.move(max(1, (m.height-17)/2))
 	case "ctrl+u":
-		m.moveUpdateSelection(-max(1, (m.height-17)/2))
+		m.updates.move(-max(1, (m.height-17)/2))
 	case "pgdown", "ctrl+f":
-		m.moveUpdateSelection(max(1, m.height-17))
+		m.updates.move(max(1, m.height-17))
 	case "pgup", "ctrl+b":
-		m.moveUpdateSelection(-max(1, m.height-17))
+		m.updates.move(-max(1, m.height-17))
 	case "enter", "u":
-		if m.updates.checking || m.selectedUpdate() == nil {
+		if m.updates.checking() || m.updates.selected() == nil {
 			return nil
 		}
 		m.confirmation = "update"
@@ -249,8 +271,8 @@ func (m *Model) updateKey(key string) tea.Cmd {
 }
 
 func (m *Model) installUpdate() tea.Cmd {
-	if m.quitting || m.busy || m.selectedUpdate() == nil ||
-		m.updates.checking {
+	if m.quitting || m.busy || m.updates.selected() == nil ||
+		m.updates.checking() {
 		return nil
 	}
 	if m.updates.binary != m.config.EnginePath {
@@ -258,9 +280,8 @@ func (m *Model) installUpdate() tea.Cmd {
 	}
 	ctx, cancel := m.begin("Downloading and verifying Xray…")
 	report := m.startDownload("Xray")
-	m.cancelUpdateCheck()
-	m.updates.seq++
-	client, current, binary, release := m.updates.client, m.updates.current, m.config.EnginePath, *m.selectedUpdate()
+	m.updates.cancelCheck()
+	client, current, binary, release := m.updates.client, m.installedVersion(), m.config.EnginePath, *m.updates.selected()
 	config, path := m.config, m.path
 	return m.workers.track(func() tea.Msg {
 		defer cancel()
@@ -285,11 +306,15 @@ func persistCoreUpdate(
 ) updateInstalledMsg {
 	msg := updateInstalledMsg{result: result, err: err}
 	if err == nil {
-		config.CoreBackupPath, config.CoreBackupFor = result.BackupPath, config.EnginePath
-		config.CoreBackupTarget = result.TargetPath
+		recordBackup(&config, result)
 		msg.saveErr = settings.Save(path, config)
 	}
 	return msg
+}
+
+func recordBackup(config *settings.Config, result update.Result) {
+	config.CoreBackupPath, config.CoreBackupFor = result.BackupPath, config.EnginePath
+	config.CoreBackupTarget = result.TargetPath
 }
 
 func (m *Model) availableBackup() string {
@@ -304,9 +329,7 @@ func (m *Model) restoreUpdate() tea.Cmd {
 	if m.quitting || m.busy || backup == "" {
 		return nil
 	}
-	m.cancelUpdateCheck()
-	m.updates.seq++
-	m.updates.checking = false
+	m.updates.cancelCheck()
 	ctx, cancel := m.begin("Restoring previous Xray…")
 	client, config, path := m.updates.client, m.config, m.path
 	return m.workers.track(func() tea.Msg {
@@ -323,29 +346,25 @@ func (m *Model) updateInstalled(msg updateInstalledMsg) {
 	m.downloads = nil
 	m.busy, m.cancelWork, m.bad = false, nil, msg.err != nil
 	if msg.err != nil {
-		m.updates.recentInstall = false
+		m.updates.activation = noInstall
 		m.notice = "Update failed: " + msg.err.Error()
 		m.updates.status = m.notice
 		return
 	}
-	m.updates.current = msg.result.Version
-	m.updates.recentInstall = true
-	m.config.CoreBackupPath, m.config.CoreBackupFor = msg.result.BackupPath, m.config.EnginePath
-	m.config.CoreBackupTarget = msg.result.TargetPath
+	m.updates.reset()
+	recordBackup(&m.config, msg.result)
 	m.coreVersionSeq++
 	m.version = msg.result.VersionOutput
 	if m.version == "" {
 		m.version = "Xray " + strings.TrimPrefix(msg.result.Version, "v")
 	}
 	m.rememberVersionChannel(m.version, msg.channel)
-	m.updates.latest = nil
-	m.updates.releases, m.updates.cursor = nil, 0
-	m.updates.status = "Updated to " + msg.result.Version + ". Ready to connect."
-	m.updates.restartPending = m.running()
-	if m.updates.restartPending {
-		m.updates.status = "Updated to " + msg.result.Version + ". Restart connection to apply."
+	if m.running() {
+		m.updates.activation = awaitingRestart
+		m.confirmation = "restart-update"
 		m.notice = "Xray updated. Current connection is unchanged; restart it to apply."
 	} else {
+		m.updates.activation = readyToConnect
 		m.notice = "Xray updated. The next connection will use the new core."
 	}
 	if msg.saveErr != nil {
@@ -354,16 +373,16 @@ func (m *Model) updateInstalled(msg updateInstalledMsg) {
 	}
 }
 
-func (m *Model) selectedUpdate() *update.Release {
-	if m.updates.cursor < 0 || m.updates.cursor >= len(m.updates.releases) {
+func (u *appUpdate) selected() *update.Release {
+	if u.cursor < 0 || u.cursor >= len(u.releases) {
 		return nil
 	}
-	return &m.updates.releases[m.updates.cursor]
+	return &u.releases[u.cursor]
 }
 
-func (m *Model) moveUpdateSelection(delta int) {
-	if len(m.updates.releases) == 0 {
+func (u *appUpdate) move(delta int) {
+	if len(u.releases) == 0 {
 		return
 	}
-	m.updates.cursor = max(0, min(len(m.updates.releases)-1, m.updates.cursor+delta))
+	u.cursor = max(0, min(len(u.releases)-1, u.cursor+delta))
 }
