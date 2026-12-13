@@ -39,6 +39,18 @@ func readVersion(ctx context.Context, binary string) (string, error) {
 	return engine.Version(ctx, binary)
 }
 
+func (m *Model) setDiskVersion(version string) {
+	current := update.ParseVersion(version)
+	if current == "" {
+		current = "Unavailable"
+	}
+	if current != m.updates.current && m.updates.current != "Checking…" {
+		m.resetReleases()
+		m.updates.restartPending = false
+	}
+	m.version, m.updates.current = version, current
+}
+
 // Keep release status by version so installing a new core does not relabel
 // a running connection. Only explicit checks and installations populate it.
 func (m *Model) rememberVersionChannel(output string, channel update.Channel) {

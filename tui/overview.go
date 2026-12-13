@@ -7,25 +7,56 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/dalugm/veer/engine"
 	"github.com/dalugm/veer/session"
+	"github.com/dalugm/veer/settings"
 )
 
+// Keep only the display data for the active connection. Settings and
+// subscription refreshes can change the next launch while Xray is running.
+type connectionDetails struct {
+	profile     settings.Profile
+	source      settings.Subscription
+	info        engine.Info
+	binary, dns string
+}
+
+func (m *Model) selectedDetails() connectionDetails {
+	p, _ := m.config.Active()
+	source, _ := m.config.Subscription(p.SubscriptionID)
+	source.URL = ""
+	return connectionDetails{
+		profile: p,
+		source:  source,
+		info:    m.info,
+		binary:  m.config.EnginePath,
+		dns:     m.dnsDescription(),
+	}
+}
+
+func (m *Model) overviewDetails() connectionDetails {
+	if m.snapshot.State == session.Running && m.activeConnection != nil {
+		return *m.activeConnection
+	}
+	return m.selectedDetails()
+}
+
 func (m *Model) overviewView(w, h int) string {
-	name := "Add a profile [a]"
-	p, selected := m.config.Active()
+	name := ""
+	details := m.overviewDetails()
+	p := details.profile
+	selected := p.ID != ""
 	if selected {
-		name = safe(p.Name)
-	} else if len(m.config.Profiles) > 0 {
-		name = "Choose a profile [2]"
+		name = faint.Render(" · ") + strong.Render(safe(p.Name))
 	}
 	title := spread(
-		m.connectionStatus()+faint.Render(" · ")+strong.Render(name),
+		m.connectionStatus()+name,
 		faint.Render(m.coreLabel()),
 		w,
 	)
 	mode, endpoint := "No profile selected", ""
 	if selected {
-		mode = m.profileMode()
+		mode = details.mode(m.snapshot.State)
 		endpoint = "No listener configured"
 		if endpoints := m.overviewEndpoints(); len(endpoints) > 0 {
 			label := "Configured listeners  "
@@ -55,12 +86,12 @@ func (m *Model) overviewEndpoints() []string {
 	return m.info.Endpoints
 }
 
-func (m *Model) profileMode() string {
+func (d connectionDetails) mode(state session.State) string {
 	mode := "Local proxy · DNS System"
-	if m.info.TUN {
-		mode = "TUN · DNS " + m.dnsDescription()
+	if d.info.TUN {
+		mode = "TUN · DNS " + d.dns
 	}
-	if m.snapshot.State != session.Running {
+	if state != session.Running {
 		mode = "Selected profile · " + mode
 	}
 	return mode
@@ -68,11 +99,14 @@ func (m *Model) profileMode() string {
 
 func (m *Model) detailLines(w int) []string {
 	lines := []string{}
-	p, ok := m.config.Active()
+	details := m.overviewDetails()
+	p, ok := details.profile, details.profile.ID != ""
 	if m.page == Profiles {
+		details.binary = m.config.EnginePath
 		ok = m.hasFocusedProfile()
 		if ok {
 			p = m.config.Profiles[m.cursor]
+			details.source, _ = m.config.Subscription(p.SubscriptionID)
 		}
 	}
 	if ok {
@@ -91,16 +125,16 @@ func (m *Model) detailLines(w int) []string {
 			)
 		}
 		if ok {
-			lines = append(lines, "MODE     "+m.profileMode())
+			lines = append(lines, "MODE     "+details.mode(m.snapshot.State))
 		}
-		if ok && m.info.TUN {
+		if ok && details.info.TUN {
 			routes := "Manual"
 			switch {
-			case m.info.TUNIPv4 && m.info.TUNIPv6:
+			case details.info.TUNIPv4 && details.info.TUNIPv6:
 				routes = "IPv4 + IPv6"
-			case m.info.TUNIPv4:
+			case details.info.TUNIPv4:
 				routes = "IPv4 only"
-			case m.info.TUNIPv6:
+			case details.info.TUNIPv6:
 				routes = "IPv6 only"
 			}
 			lines = append(lines, "ROUTES   "+routes)
@@ -115,10 +149,10 @@ func (m *Model) detailLines(w int) []string {
 			}
 		}
 	}
-	lines = append(lines, "BINARY   "+safe(m.config.EnginePath))
+	lines = append(lines, "BINARY   "+safe(details.binary))
 	if ok {
 		lines = append(lines, "CONFIG   "+safe(p.Path))
-		if source, found := m.config.Subscription(p.SubscriptionID); found {
+		if source := details.source; source.ID != "" {
 			lines = append(
 				lines,
 				"SOURCE   "+safe(source.Name),

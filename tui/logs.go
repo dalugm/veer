@@ -159,13 +159,10 @@ type logPinState struct {
 	width int
 }
 
-// refreshSnapshot swaps in the latest session snapshot. A log view scrolled
-// away from the tail stays put: its offset grows by the rows appended since
-// the previous refresh, so streaming output no longer pushes the lines being
-// read off screen. At the bottom (offset zero) the view keeps following it.
-func (m *Model) refreshSnapshot() {
+// Keep scrolled logs pinned as new rows arrive. At offset zero the view
+// follows the live tail.
+func (m *Model) refreshLogPin() {
 	pin := m.logPin
-	m.snapshot = m.backend.Snapshot()
 	m.logPin.count, m.logPin.width = m.snapshot.LogCount, m.width
 	if m.logOffset <= 0 || m.archivedLogs() {
 		return

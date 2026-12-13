@@ -128,6 +128,10 @@ func TestUpdatePromptsAndKeepsRunningVersionUntilRestart(t *testing.T) {
 		if !strings.Contains(m.updates.status, "Active.") {
 			t.Fatal("update status did not reflect successful restart")
 		}
+		runCommands(m, m.stop(false))
+		if m.updates.status != "Press r to check." {
+			t.Fatal("active update notice remained after disconnect")
+		}
 	}
 }
 
@@ -203,5 +207,35 @@ func TestRestartPreflightPreservesLiveConnection(t *testing.T) {
 				t.Fatalf("preflight disrupted connection: %+v, notice %q", b, m.notice)
 			}
 		})
+	}
+}
+
+func TestOverviewRetainsLaunchDetailsUntilDisconnect(t *testing.T) {
+	m, b := restartModel(t)
+	m.config.Profiles[0].Name = "Current"
+	m.config.DNSMode = "auto"
+	m.info = engine.Info{TUN: true, TUNIPv4: true}
+	m.updates.current = "v1.0.0"
+	m.Update(sessionMsg{started: true, version: "Xray 1.0.0"})
+	if m.updates.status != "Press r to check." {
+		t.Fatalf("ordinary start reported an update: %s", m.updates.status)
+	}
+	before := strings.Join(m.detailLines(200), "\n")
+	next := m.config
+	next.Profiles = []settings.Profile{{ID: "one", Name: "Next", Path: "next.json", Engine: "xray"}}
+	next.DNSMode = "off"
+	m.Update(actionMsg{config: &next, info: engine.Info{TUN: true, TUNIPv6: true}})
+	if details := strings.Join(m.detailLines(200), "\n"); details != before ||
+		!strings.Contains(details, "IPv4 only") || !strings.Contains(details, "Current") {
+		t.Fatalf("saved settings changed live details: %s", details)
+	}
+	if !strings.Contains(m.settingsView(120, 25), "Off (system unchanged)") {
+		t.Fatal("settings should show saved DNS")
+	}
+	b.state = session.Stopped
+	m.Update(sessionMsg{})
+	if !strings.Contains(strings.Join(m.detailLines(200), "\n"), "next.json") ||
+		m.activeConnection != nil {
+		t.Fatal("disconnected view retained the old configuration")
 	}
 }

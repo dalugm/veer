@@ -93,11 +93,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case engineVersionMsg:
 		if msg.binary == m.config.EnginePath && msg.seq == m.coreVersionSeq {
-			m.version = msg.version
-			m.updates.current = update.ParseVersion(msg.version)
-			if m.updates.current == "" {
-				m.updates.current = "Unavailable"
-			}
+			m.setDiskVersion(msg.version)
 		}
 		return m, nil
 	case tea.WindowSizeMsg:
@@ -158,8 +154,9 @@ func (m *Model) actionResult(msg actionMsg) tea.Cmd {
 			changedCore := m.config.EnginePath != msg.config.EnginePath
 			changedChannel := m.config.CoreUpdateChannel != msg.config.CoreUpdateChannel
 			m.config = *msg.config
-			if msg.geoDir != "" {
+			if msg.geoDir != "" && m.geoDir != msg.geoDir {
 				m.geoDir = msg.geoDir
+				msg.geoUpdated = true
 			}
 			if msg.focusID != "" {
 				if index := slices.IndexFunc(
@@ -173,27 +170,24 @@ func (m *Model) actionResult(msg actionMsg) tea.Cmd {
 			m.info = msg.info
 			if changedCore {
 				m.version = "Checking…"
+				m.updates.current = "Checking…"
+				m.updates.restartPending = false
 				refresh = m.loadVersion()
 			}
 			if changedChannel || changedCore {
-				m.cancelUpdateCheck()
-				m.updates.seq++
-				m.updates.checking, m.updates.latest = false, nil
-				m.updates.releases, m.updates.cursor = nil, 0
-				m.updates.status = "Press r to check."
+				m.resetReleases()
 			}
 		}
 		if msg.closeForm {
 			m.form = nil
 		}
 		if msg.version != "" {
-			m.version = msg.version
+			m.coreVersionSeq++
+			m.setDiskVersion(msg.version)
 		}
 	}
-	if msg.err == nil {
-		if msg.geoUpdated || msg.config != nil {
-			refresh = tea.Batch(refresh, m.loadGeoInfo())
-		}
+	if msg.err == nil && msg.geoUpdated {
+		refresh = tea.Batch(refresh, m.loadGeoInfo())
 	}
 	return refresh
 }
@@ -206,18 +200,15 @@ func (m *Model) sessionResult(msg sessionMsg) tea.Cmd {
 	m.observeTraffic(time.Now())
 	if msg.started && msg.err == nil && m.snapshot.State == session.Running {
 		m.runningVersion = msg.version
-		if update.ParseVersion(msg.version) == m.updates.current {
-			m.updates.status = "Updated to " + m.updates.current + ". Active."
-		}
-	}
-	if m.snapshot.State == session.Stopped || m.snapshot.State == session.Failed {
-		m.runningVersion = ""
-	}
-	if msg.err == nil && m.updates.restartPending {
-		m.updates.restartPending = false
-		m.updates.status = "Updated to " + m.updates.current + ". Ready to connect."
-		if m.snapshot.State == session.Running {
-			m.updates.status = "Updated to " + m.updates.current + ". Active."
+		details := m.selectedDetails()
+		m.activeConnection = &details
+		if m.updates.recentInstall {
+			if update.ParseVersion(msg.version) == m.updates.current {
+				m.updates.status = "Updated to " + m.updates.current + ". Active."
+			} else {
+				m.updates.recentInstall = false
+				m.updates.status = "Press r to check."
+			}
 		}
 	}
 	m.bad = msg.err != nil
@@ -232,4 +223,23 @@ func (m *Model) sessionResult(msg sessionMsg) tea.Cmd {
 		return tea.Quit
 	}
 	return nil
+}
+
+// Clear the running details on both an explicit stop and an unexpected exit.
+func (m *Model) refreshSnapshot() {
+	m.snapshot = m.backend.Snapshot()
+	m.refreshLogPin()
+	if m.snapshot.State != session.Stopped && m.snapshot.State != session.Failed {
+		return
+	}
+	if m.updates.recentInstall {
+		if m.updates.restartPending {
+			m.updates.status = "Updated to " + m.updates.current + ". Ready to connect."
+		} else if m.activeConnection != nil {
+			m.updates.recentInstall = false
+			m.updates.status = "Press r to check."
+		}
+	}
+	m.updates.restartPending = false
+	m.runningVersion, m.activeConnection = "", nil
 }

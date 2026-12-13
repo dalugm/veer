@@ -71,6 +71,7 @@ type Model struct {
 	version                          string
 	versionChannels                  map[string]update.Channel
 	runningVersion                   string
+	activeConnection                 *connectionDetails
 	info                             engine.Info
 	phase                            int
 	traffic                          trafficHistory

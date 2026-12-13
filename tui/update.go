@@ -26,16 +26,17 @@ type releaseUpdater interface {
 }
 
 type appUpdate struct {
-	client                          releaseUpdater
-	current, status, backup, binary string
-	readVersion                     func(context.Context, string) (string, error)
-	latest                          *update.Release
-	releases                        []update.Release
-	cursor                          int
-	open, checking                  bool
-	restartPending                  bool
-	seq                             uint64
-	cancel                          context.CancelFunc
+	client                  releaseUpdater
+	current, status, binary string
+	readVersion             func(context.Context, string) (string, error)
+	latest                  *update.Release
+	releases                []update.Release
+	cursor                  int
+	open, checking          bool
+	restartPending          bool
+	recentInstall           bool
+	seq                     uint64
+	cancel                  context.CancelFunc
 }
 
 type updateCheckedMsg struct {
@@ -61,14 +62,20 @@ func (m *Model) cancelUpdateCheck() {
 	}
 }
 
+func (m *Model) resetReleases() {
+	m.cancelUpdateCheck()
+	m.updates.seq++
+	m.updates.checking, m.updates.latest = false, nil
+	m.updates.releases, m.updates.cursor = nil, 0
+	m.updates.status = "Press r to check."
+	m.updates.recentInstall = false
+}
+
 func (m *Model) checkUpdate() tea.Cmd {
 	if m.updates.client == nil {
 		return nil
 	}
-	m.cancelUpdateCheck()
-	m.updates.seq++
-	m.updates.latest = nil
-	m.updates.releases, m.updates.cursor = nil, 0
+	m.resetReleases()
 	m.updates.checking, m.updates.status = true, "Checking GitHub releases…"
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.updates.cancel = cancel
@@ -116,6 +123,7 @@ func (m *Model) updateChecked(msg updateCheckedMsg) {
 		m.updates.current = "Unavailable"
 	}
 	if msg.version != "" {
+		m.coreVersionSeq++
 		m.version = msg.version
 	}
 	switch {
@@ -277,11 +285,13 @@ func (m *Model) updateInstalled(msg updateInstalledMsg) {
 	m.downloads = nil
 	m.busy, m.cancelWork, m.bad = false, nil, msg.err != nil
 	if msg.err != nil {
+		m.updates.recentInstall = false
 		m.notice = "Update failed: " + msg.err.Error()
 		m.updates.status = m.notice
 		return
 	}
-	m.updates.current, m.updates.backup = msg.result.Version, msg.result.BackupPath
+	m.updates.current = msg.result.Version
+	m.updates.recentInstall = true
 	m.config.CoreBackupPath, m.config.CoreBackupFor = msg.result.BackupPath, m.config.EnginePath
 	m.config.CoreBackupTarget = msg.result.TargetPath
 	m.coreVersionSeq++
