@@ -24,7 +24,7 @@ func TestAuthorizationMasksClearsAndRetries(t *testing.T) {
 		passed = password
 		return errors.New(" secret ") // Never render raw authentication errors.
 	}
-	cmd := m.beginAuthorization(engine.Options{})
+	cmd := m.beginAuthorization(engine.Options{}, false)
 	m.Update(cmd())
 	if m.auth == nil || m.busy {
 		t.Fatal("password prompt not ready")
@@ -55,13 +55,13 @@ func TestAuthorizationMasksClearsAndRetries(t *testing.T) {
 func TestCachedAuthorizationAndCancelRace(t *testing.T) {
 	m := newTestModel(t)
 	m.checkAuthorization = func(context.Context) (bool, error) { return true, nil }
-	cmd := m.beginAuthorization(engine.Options{})
+	cmd := m.beginAuthorization(engine.Options{}, false)
 	_, start := m.Update(cmd())
 	if m.auth != nil || start == nil {
 		t.Fatal("cached credentials should skip password prompt")
 	}
 	m.busy = false
-	cmd = m.beginAuthorization(engine.Options{})
+	cmd = m.beginAuthorization(engine.Options{}, false)
 	result := cmd()
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	_, start = m.Update(result)
@@ -73,7 +73,7 @@ func TestCachedAuthorizationAndCancelRace(t *testing.T) {
 func TestPasswordWorkClearsWhenShutdownRejectsJob(t *testing.T) {
 	m := newTestModel(t)
 	m.checkAuthorization = func(context.Context) (bool, error) { return false, nil }
-	m.Update(m.beginAuthorization(engine.Options{})())
+	m.Update(m.beginAuthorization(engine.Options{}, false)())
 	m.auth.input.SetValue("private")
 	cmd := m.submitAuthorization()
 	m.Shutdown()
@@ -96,10 +96,20 @@ func TestPasswordSuccessStartsConnection(t *testing.T) {
 	m := newTestModel(t)
 	m.checkAuthorization = func(context.Context) (bool, error) { return false, nil }
 	m.authorize = func(context.Context, []byte) error { return nil }
-	m.Update(m.beginAuthorization(engine.Options{})())
+	m.Update(m.beginAuthorization(engine.Options{}, false)())
 	m.auth.input.SetValue("password")
 	_, start := m.Update(m.submitAuthorization()())
 	if start == nil || m.auth != nil || !m.busy {
 		t.Fatal("successful password did not continue connection")
+	}
+}
+
+func TestCancelledRestartAuthorizationKeepsSession(t *testing.T) {
+	m, b := restartModel(t)
+	m.checkAuthorization = func(context.Context) (bool, error) { return false, nil }
+	m.Update(m.beginAuthorization(engine.Options{}, true)())
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.auth != nil || b.stops != 0 || !m.running() {
+		t.Fatal("cancelled authorization stopped the current session")
 	}
 }

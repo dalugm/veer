@@ -2,7 +2,9 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -11,7 +13,33 @@ import (
 	"github.com/dalugm/veer/engine"
 )
 
+// Preflight checks a replacement core and its runtime configuration before the
+// current session is stopped. It never applies network settings or opens logs.
+// Start still validates the actual launch plan after shutdown and elevation.
+func Preflight(ctx context.Context, options engine.Options) (engine.Info, error) {
+	if err := ctx.Err(); err != nil {
+		return engine.Info{}, err
+	}
+	core := engine.Xray{}
+	plan, err := core.Prepare(options)
+	if err != nil {
+		return engine.Info{}, err
+	}
+	plan, cleanup, err := core.PrepareRuntime(plan)
+	if err != nil {
+		return engine.Info{}, err
+	}
+	err = validatePlan(ctx, plan, nil)
+	return plan.Info, errors.Join(err, cleanup())
+}
+
 func (c *Controller) validatePlan(ctx context.Context, plan engine.Plan) error {
+	output := &logWriter{controller: c}
+	defer output.Flush()
+	return validatePlan(ctx, plan, output)
+}
+
+func validatePlan(ctx context.Context, plan engine.Plan, output io.Writer) error {
 	if required, _ := plan.Info.RequiredVersion(runtime.GOOS); required != "" {
 		version, err := engine.Version(ctx, plan.Binary)
 		if ctx.Err() != nil {
@@ -25,17 +53,20 @@ func (c *Controller) validatePlan(ctx context.Context, plan engine.Plan) error {
 		}
 	}
 	checkCtx, checkCancel := context.WithTimeout(ctx, 15*time.Second)
+	defer checkCancel()
 	check := exec.CommandContext(checkCtx, plan.Binary, plan.CheckArgs...)
 	check.Dir = plan.Dir
 	check.Env = append(os.Environ(), plan.Env...)
 	configureProcess(check)
-	checkLog := &logWriter{controller: c}
-	check.Stdout = checkLog
-	check.Stderr = checkLog
+	check.Stdout, check.Stderr = output, output
 	err := check.Run()
-	checkLog.Flush()
-	checkCancel()
+	if checkCtx.Err() != nil {
+		return checkCtx.Err()
+	}
 	if err != nil {
+		if output == nil {
+			return fmt.Errorf("xray configuration validation failed: %w", err)
+		}
 		return fmt.Errorf("xray configuration validation failed: %w (see Logs)", err)
 	}
 	return nil

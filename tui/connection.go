@@ -13,6 +13,10 @@ import (
 )
 
 func (m *Model) connect() tea.Cmd {
+	return m.prepareConnection(false)
+}
+
+func (m *Model) prepareConnection(restart bool) tea.Cmd {
 	p, ok := m.config.Active()
 	if !ok {
 		m.page = Profiles
@@ -24,7 +28,7 @@ func (m *Model) connect() tea.Cmd {
 		m.notice = "This version supports Xray profiles only."
 		return nil
 	}
-	if m.running() {
+	if !restart && m.running() {
 		m.bad = true
 		m.notice = "Disconnect the current session first."
 		return nil
@@ -47,33 +51,59 @@ func (m *Model) connect() tea.Cmd {
 	o.DNS = dns
 	source, subscribed := m.config.Subscription(p.SubscriptionID)
 	needsGeo := subscribed && source.ConfigMode() != "custom"
-	ctx, cancel := m.begin("Inspecting configuration…")
+	preflight := m.preflight
+	ctx, _ := m.begin("Inspecting configuration…")
 	return m.workers.track(func() tea.Msg {
-		defer cancel()
+		result := prepareMsg{options: o, ctx: ctx, restart: restart}
 		if err := ctx.Err(); err != nil {
-			return prepareMsg{err: err}
+			result.err = err
+			return result
 		}
 		if needsGeo {
 			for _, file := range geofile.Inspect(ctx, o.GeoDir) {
 				if err := ctx.Err(); err != nil {
-					return prepareMsg{err: err}
+					result.err = err
+					return result
 				}
 				if file.Err != nil {
-					return prepareMsg{
-						err: fmt.Errorf(
-							"geo assets are unavailable in %s. Open Tools and press g to download them",
-							o.GeoDir,
-						),
-					}
+					result.err = fmt.Errorf(
+						"geo assets are unavailable in %s. Open Tools and press g to download them",
+						o.GeoDir,
+					)
+					return result
 				}
 			}
 		}
-		need, err := privilege.NeedsElevation(o)
-		if ctx.Err() != nil {
-			err = ctx.Err()
+		if restart {
+			result.info, result.err = preflight(ctx, o)
+		} else {
+			result.info, result.err = engine.Inspect(o.Config)
 		}
-		return prepareMsg{options: o, need: need, err: err}
+		return result
 	})
+}
+
+func (m *Model) prepared(msg prepareMsg) tea.Cmd {
+	cancelled := msg.ctx.Err() != nil
+	m.cancelWork()
+	m.busy, m.cancelWork = false, nil
+	if cancelled {
+		m.notice = "Connection attempt cancelled."
+		return nil
+	}
+	if msg.err != nil {
+		m.bad = true
+		m.notice = msg.err.Error()
+		if msg.restart {
+			m.notice = "Restart blocked. " + m.notice
+		}
+		return nil
+	}
+	m.info = msg.info
+	if msg.info.TUN && !privilege.Elevated() {
+		return m.beginAuthorization(msg.options, msg.restart)
+	}
+	return m.startPrepared(msg.options, msg.restart)
 }
 
 func (m *Model) runStart(o engine.Options) tea.Cmd {
@@ -109,6 +139,13 @@ func (m *Model) restart() tea.Cmd {
 		m.bad, m.notice = true, "Choose a profile before restarting."
 		return nil
 	}
+	return m.prepareConnection(true)
+}
+
+func (m *Model) startPrepared(options engine.Options, restart bool) tea.Cmd {
+	if !restart {
+		return m.runStart(options)
+	}
 	ctx, _ := m.begin("Restarting Xray…")
 	return m.workers.track(func() tea.Msg {
 		if err := ctx.Err(); err != nil {
@@ -117,7 +154,7 @@ func (m *Model) restart() tea.Cmd {
 		// Finish process shutdown and DNS rollback even if restarting is cancelled.
 		stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		return restartStoppedMsg{err: m.backend.Stop(stopCtx), ctx: ctx}
+		return restartStoppedMsg{err: m.backend.Stop(stopCtx), ctx: ctx, options: options}
 	})
 }
 

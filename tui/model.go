@@ -44,6 +44,7 @@ type Model struct {
 	path                             string
 	config                           settings.Config
 	backend                          privilege.Backend
+	preflight                        func(context.Context, engine.Options) (engine.Info, error)
 	snapshot                         session.Snapshot
 	page                             Page
 	width, height, cursor, logOffset int
@@ -99,8 +100,9 @@ type sessionMsg struct {
 }
 
 type restartStoppedMsg struct {
-	err error
-	ctx context.Context
+	err     error
+	ctx     context.Context
+	options engine.Options
 }
 
 type (
@@ -110,7 +112,9 @@ type (
 	}
 	prepareMsg struct {
 		options engine.Options
-		need    bool
+		info    engine.Info
+		restart bool
+		ctx     context.Context
 		err     error
 	}
 )
@@ -130,6 +134,7 @@ func New(ctx context.Context, path string, backend privilege.Backend) (*Model, e
 			status:      "Press r to check.",
 		},
 		ctx:                ctx,
+		preflight:          session.Preflight,
 		checkAuthorization: privilege.AuthorizationCached,
 		readPaths:          completePaths,
 		authorize:          privilege.Authorize,

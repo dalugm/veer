@@ -67,6 +67,9 @@ func restartModel(t *testing.T) (*Model, *restartBackend) {
 	m := newTestModel(t)
 	b := &restartBackend{state: session.Running}
 	m.backend = b
+	m.preflight = func(_ context.Context, o engine.Options) (engine.Info, error) {
+		return engine.Inspect(o.Config)
+	}
 	m.runningVersion, m.version = "Xray 1.0.0", "Xray 1.0.0"
 	m.rememberVersionChannel(m.version, update.Stable)
 	path := filepath.Join(t.TempDir(), "profile.json")
@@ -165,5 +168,40 @@ func TestOverviewPreservesRunningPrereleaseVersion(t *testing.T) {
 	press(m, 'n')
 	if m.coreLabel() != "Xray 1.2.0-rc.2 · Preview" {
 		t.Fatalf("running prerelease lost: %s", m.coreLabel())
+	}
+}
+
+func TestRestartPreflightPreservesLiveConnection(t *testing.T) {
+	for _, kind := range []string{"missing", "invalid", "geo", "rejected", "cancel"} {
+		t.Run(kind, func(t *testing.T) {
+			m, b := restartModel(t)
+			p := &m.config.Profiles[0]
+			switch kind {
+			case "missing":
+				p.Path = filepath.Join(t.TempDir(), "missing.json")
+			case "invalid":
+				if err := os.WriteFile(p.Path, []byte("{"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "geo":
+				p.SubscriptionID = "feed"
+				m.config.Subscriptions = []settings.Subscription{{ID: "feed", Mode: "mixed"}}
+			case "rejected":
+				m.preflight = func(context.Context, engine.Options) (engine.Info, error) {
+					return engine.Info{}, errors.New("validation failed")
+				}
+			}
+			_, cmd := m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
+			result := cmd()
+			if kind == "cancel" {
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+			}
+			_, next := m.Update(result)
+			runCommands(m, next)
+			if b.stops != 0 || b.starts != 0 || !m.running() || m.busy ||
+				m.bad != (kind != "cancel") {
+				t.Fatalf("preflight disrupted connection: %+v, notice %q", b, m.notice)
+			}
+		})
 	}
 }

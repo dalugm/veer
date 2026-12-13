@@ -14,6 +14,7 @@ import (
 type authorization struct {
 	input     textinput.Model
 	options   engine.Options
+	restart   bool
 	windows   bool
 	cancelled bool
 }
@@ -22,15 +23,23 @@ type authorizationMsg struct {
 	err        error
 }
 
-func (m *Model) beginAuthorization(options engine.Options) tea.Cmd {
+func (m *Model) beginAuthorization(options engine.Options, restart bool) tea.Cmd {
 	input := textinput.New()
 	input.Prompt = "Password  "
 	input.EchoMode = textinput.EchoPassword
 	input.EchoCharacter = '•'
 	input.CharLimit = 1024
 	input.SetWidth(max(8, min(32, m.width-22)))
-	m.auth = &authorization{input: input, options: options, windows: runtime.GOOS == "windows"}
+	m.auth = &authorization{
+		input:   input,
+		options: options,
+		restart: restart,
+		windows: runtime.GOOS == "windows",
+	}
 	if m.auth.windows {
+		if restart {
+			return m.startPrepared(options, true)
+		}
 		cmd := m.runStart(options)
 		m.busyLabel = "Waiting for Windows authorization"
 		m.notice = "Approve or cancel the Windows UAC dialog."
@@ -58,9 +67,9 @@ func (m *Model) authorizationResult(msg authorizationMsg) tea.Cmd {
 	m.busy = false
 	m.cancelWork = nil
 	if msg.authorized && msg.err == nil {
-		options := m.auth.options
+		options, restart := m.auth.options, m.auth.restart
 		m.auth = nil
-		return m.runStart(options)
+		return m.startPrepared(options, restart)
 	}
 	if errors.Is(msg.err, context.Canceled) {
 		m.auth = nil

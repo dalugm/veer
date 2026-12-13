@@ -54,6 +54,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case restartStoppedMsg:
 		cancelled := msg.ctx.Err() != nil
+		// Windows prompts for elevation as the new helper launches.
+		needsUAC := m.auth != nil && m.auth.windows
 		if m.cancelWork != nil {
 			m.cancelWork()
 		}
@@ -65,7 +67,10 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.notice = "Restart cancelled. Connection stopped."
 			return m, nil
 		}
-		return m, m.connect()
+		if needsUAC {
+			return m, m.beginAuthorization(msg.options, false)
+		}
+		return m, m.runStart(msg.options)
 	case geoInfoMsg:
 		if msg.seq == m.geoSeq {
 			m.geoFiles = msg.files
@@ -118,17 +123,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case sessionMsg:
 		return m, m.sessionResult(msg)
 	case prepareMsg:
-		m.busy = false
-		m.cancelWork = nil
-		if msg.err != nil {
-			m.bad = true
-			m.notice = msg.err.Error()
-			return m, nil
-		}
-		if msg.need {
-			return m, m.beginAuthorization(msg.options)
-		}
-		return m, m.runStart(msg.options)
+		return m, m.prepared(msg)
 	case authorizationMsg:
 		return m, m.authorizationResult(msg)
 	case tea.MouseClickMsg:
