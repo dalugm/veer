@@ -33,6 +33,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateInstalled(msg)
 	case restartStoppedMsg:
 		return m, m.restartStopped(msg)
+	case geoUpdatedMsg:
+		return m, m.geoUpdated(msg)
 	case geoInfoMsg:
 		if msg.seq == m.geoSeq {
 			m.geoFiles = msg.files
@@ -79,7 +81,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) actionResult(msg actionMsg) tea.Cmd {
-	var refresh tea.Cmd
+	var refresh, reloadGeo tea.Cmd
 	m.downloads = nil
 	m.busy = false
 	m.cancelWork = nil
@@ -94,7 +96,7 @@ func (m *Model) actionResult(msg actionMsg) tea.Cmd {
 			m.config = *msg.config
 			if msg.geoDir != "" && m.geoDir != msg.geoDir {
 				m.geoDir = msg.geoDir
-				msg.geoUpdated = true
+				reloadGeo = m.loadGeoInfo()
 			}
 			if msg.focusID != "" {
 				if index := slices.IndexFunc(
@@ -118,8 +120,5 @@ func (m *Model) actionResult(msg actionMsg) tea.Cmd {
 			m.form = nil
 		}
 	}
-	if msg.err == nil && msg.geoUpdated {
-		refresh = tea.Batch(refresh, m.loadGeoInfo())
-	}
-	return refresh
+	return tea.Batch(refresh, reloadGeo)
 }

@@ -86,14 +86,13 @@ type Model struct {
 type (
 	tickMsg   time.Time
 	actionMsg struct {
-		geoDir     string
-		focusID    string
-		geoUpdated bool
-		err        error
-		notice     string
-		config     *settings.Config
-		closeForm  bool
-		info       engine.Info
+		geoDir    string
+		focusID   string
+		err       error
+		notice    string
+		config    *settings.Config
+		closeForm bool
+		info      engine.Info
 	}
 )
 

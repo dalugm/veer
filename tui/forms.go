@@ -8,9 +8,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/dalugm/veer/download"
 	"github.com/dalugm/veer/engine"
-	"github.com/dalugm/veer/geofile"
 	"github.com/dalugm/veer/profile"
 	"github.com/dalugm/veer/settings"
 )
@@ -103,21 +101,6 @@ func (m *Model) openSettings() tea.Cmd {
 		},
 	)
 	return m.requestPathCompletion()
-}
-
-func (m *Model) openGeo() tea.Cmd {
-	m.openForm(
-		"geo",
-		"GEO UPDATE",
-		"Download geoip.dat and geosite.dat. Existing files are retained if the update fails.",
-		[]string{"Ruleset", "Download mirror"},
-		[]string{"", ""},
-	)
-	m.notice = ""
-	if m.config.GeoRuleset == "loyalsoldier" {
-		m.form.geoRuleset = 1
-	}
-	return nil
 }
 
 func (m *Model) updateForm(message tea.Msg) tea.Cmd {
@@ -222,25 +205,17 @@ func (m *Model) submitForm() tea.Cmd {
 		return nil
 	}
 	m.clearPathCompletion()
-	if f.kind == "subscription" {
+	switch f.kind {
+	case "subscription":
 		return m.submitSubscription()
+	case "geo":
+		return m.submitGeo()
 	}
 	values := make([]string, len(f.inputs))
 	for i := range values {
 		values[i] = strings.TrimSpace(f.inputs[i].Value())
 	}
-	if f.kind == "geo" {
-		values[0], values[1] = geoRulesets[f.geoRuleset].value, geoSources[f.geoSource].value
-	}
-	label := "Saving…"
-	if f.kind == "geo" {
-		label = "Downloading and verifying Geo assets…"
-	}
-	ctx, cancel := m.begin(label)
-	var report func(download.Progress)
-	if f.kind == "geo" {
-		report = m.startDownload("Geo")
-	}
+	ctx, cancel := m.begin("Saving…")
 	c := m.config
 	path := m.path
 	cursor := m.cursor
@@ -277,21 +252,6 @@ func (m *Model) submitForm() tea.Cmd {
 			c.NetworkService = values[3]
 			if _, err := c.DNSServers(); err != nil {
 				return actionMsg{err: err}
-			}
-		case "geo":
-			err := geofile.Update(ctx, values[0], values[1], geoDir, report)
-			if err != nil {
-				return actionMsg{err: err}
-			}
-			c.GeoRuleset = values[0]
-			if err := settings.Save(path, c); err != nil {
-				return actionMsg{err: fmt.Errorf("geo updated, but saving ruleset failed: %w", err)}
-			}
-			return actionMsg{
-				config: &c, info: inspectSelected(c),
-				notice:     "Geo assets updated.",
-				closeForm:  true,
-				geoUpdated: true,
 			}
 		}
 		if kind == "settings" {

@@ -260,13 +260,27 @@ func TestGeoAssetsRefreshAndCompactView(t *testing.T) {
 	if m.geoFiles != nil {
 		t.Fatal("stale read changed current assets")
 	}
-	_, cmd = m.Update(actionMsg{geoUpdated: true, notice: "Geo assets updated."})
+	_, cmd = m.Update(geoUpdatedMsg{ruleset: "xray"})
 	if cmd == nil {
 		t.Fatal("download did not refresh the shared assets")
 	}
 	runCommands(m, cmd)
 	if len(m.geoFiles) != 2 {
 		t.Fatal("shared assets were not reloaded")
+	}
+}
+
+func TestGeoRefreshesInstalledFilesWhenSavingRulesetFails(t *testing.T) {
+	m := newTestModel(t)
+	m.config.GeoRuleset = "xray"
+	m.openGeo()
+	_, cmd := m.Update(geoUpdatedMsg{ruleset: "loyalsoldier", saveErr: os.ErrPermission})
+	if cmd == nil || !m.bad || !strings.Contains(m.notice, "saving ruleset failed") {
+		t.Fatal("expected an asset refresh and a settings error")
+	}
+	runCommands(m, cmd)
+	if len(m.geoFiles) != 2 || m.config.GeoRuleset != "xray" || m.form == nil {
+		t.Fatal("lost the updated files, the previous preference or the option to retry")
 	}
 }
 

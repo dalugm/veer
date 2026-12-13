@@ -136,7 +136,7 @@ func TestGeoProgressCombinesFilesAndIgnoresPreviousWorker(t *testing.T) {
 	if footer := footerContent(m); !strings.Contains(footer, "Verifying… 100%") {
 		t.Fatalf("missing verification phase: %s", footer)
 	}
-	m.Update(actionMsg{notice: "Geo assets updated."})
+	m.Update(geoUpdatedMsg{ruleset: "xray"})
 	_, nextCancel := m.begin("Downloading Xray…")
 	defer nextCancel()
 	next := m.startDownload("Xray")

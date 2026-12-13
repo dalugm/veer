@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/dalugm/veer/geofile"
+	"github.com/dalugm/veer/settings"
 )
 
 type geoChoice struct{ value, label string }
@@ -20,6 +21,64 @@ var (
 		{"fastly", "Fastly"},
 	}
 )
+
+func (m *Model) openGeo() tea.Cmd {
+	m.openForm(
+		"geo",
+		"GEO UPDATE",
+		"Download geoip.dat and geosite.dat. Existing files are retained if the update fails.",
+		[]string{"Ruleset", "Download mirror"},
+		[]string{"", ""},
+	)
+	m.notice = ""
+	if m.config.GeoRuleset == "loyalsoldier" {
+		m.form.geoRuleset = 1
+	}
+	return nil
+}
+
+type geoUpdatedMsg struct {
+	ruleset string
+	err     error
+	saveErr error
+}
+
+func (m *Model) submitGeo() tea.Cmd {
+	ruleset := geoRulesets[m.form.geoRuleset].value
+	source := geoSources[m.form.geoSource].value
+	c, path, dir := m.config, m.path, m.geoDir
+	ctx, cancel := m.begin("Downloading and verifying Geo assets…")
+	report := m.startDownload("Geo")
+	return m.workers.track(func() tea.Msg {
+		defer cancel()
+		if err := ctx.Err(); err != nil {
+			return geoUpdatedMsg{err: err}
+		}
+		if err := geofile.Update(ctx, ruleset, source, dir, report); err != nil {
+			return geoUpdatedMsg{err: err}
+		}
+		c.GeoRuleset = ruleset
+		return geoUpdatedMsg{ruleset: ruleset, saveErr: settings.Save(path, c)}
+	})
+}
+
+func (m *Model) geoUpdated(msg geoUpdatedMsg) tea.Cmd {
+	m.busy, m.cancelWork, m.downloads = false, nil, nil
+	m.bad = msg.err != nil || msg.saveErr != nil
+	if msg.err != nil {
+		m.notice = msg.err.Error()
+		return nil
+	}
+	// The assets are already installed even if the preference could not be saved.
+	if msg.saveErr != nil {
+		m.notice = "Geo updated, but saving ruleset failed: " + msg.saveErr.Error()
+	} else {
+		m.config.GeoRuleset = msg.ruleset
+		m.notice = "Geo assets updated."
+		m.form = nil
+	}
+	return m.loadGeoInfo()
+}
 
 func (f *form) geoSourceField() bool { return f.kind == "geo" }
 
