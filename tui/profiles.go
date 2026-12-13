@@ -21,6 +21,19 @@ func (m *Model) visibleProfiles() []int {
 	return indices
 }
 
+func (m *Model) restoreProfileCursor(id string) {
+	m.cursor = min(m.cursor, len(m.config.Profiles)-1)
+	if id != "" {
+		for i, p := range m.config.Profiles {
+			if p.ID == id {
+				m.cursor = i
+				break
+			}
+		}
+	}
+	m.ensureProfileCursor()
+}
+
 func (m *Model) ensureProfileCursor() {
 	indices := m.visibleProfiles()
 	if len(indices) == 0 {

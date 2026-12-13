@@ -15,40 +15,23 @@ func (m *Model) selectProfile() tea.Cmd {
 		m.notice = "Disconnect before selecting another profile."
 		return nil
 	}
-	c := m.config
-	c.Selected = c.Profiles[m.cursor].ID
-	m.begin("Saving selection…")
-	return m.save(c, "Profile selected.", false)
+	id := m.config.Profiles[m.cursor].ID
+	return m.saveConfig("Saving selection…", "Profile selected.", func(c *settings.Config) error {
+		c.Selected = id
+		return nil
+	})
 }
 
 func (m *Model) removeProfile() tea.Cmd {
 	if !m.hasFocusedProfile() {
 		return nil
 	}
-	c := m.config
+	index := m.cursor
 	notice := "Profile removed. Original config file retained."
-	if c.Profiles[m.cursor].SubscriptionID != "" {
+	if m.config.Profiles[index].SubscriptionID != "" {
 		notice = "Subscription removed. Generated config files retained."
 	}
-	if err := profile.Remove(&c, m.cursor); err != nil {
-		m.bad, m.notice = true, err.Error()
-		return nil
-	}
-	m.cursor = max(0, min(m.cursor, len(c.Profiles)-1))
-	m.begin("Removing profile…")
-	return m.save(c, notice, false)
-}
-
-func (m *Model) save(c settings.Config, notice string, closeForm bool) tea.Cmd {
-	path := m.path
-	return m.workers.track(func() tea.Msg {
-		err := settings.Save(path, c)
-		return actionMsg{
-			err:       err,
-			notice:    notice,
-			config:    &c,
-			closeForm: closeForm,
-			info:      inspectSelected(c),
-		}
+	return m.saveConfig("Removing profile…", notice, func(c *settings.Config) error {
+		return profile.Remove(c, index)
 	})
 }

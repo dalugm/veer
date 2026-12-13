@@ -2,13 +2,12 @@
 package tui
 
 import (
-	"fmt"
+	"errors"
 	"path/filepath"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/dalugm/veer/engine"
 	"github.com/dalugm/veer/profile"
 	"github.com/dalugm/veer/settings"
 )
@@ -215,58 +214,38 @@ func (m *Model) submitForm() tea.Cmd {
 	for i := range values {
 		values[i] = strings.TrimSpace(f.inputs[i].Value())
 	}
-	ctx, cancel := m.begin("Saving…")
-	c := m.config
-	path := m.path
-	cursor := m.cursor
-	kind := f.kind
-	geoDir := m.geoDir
-	return m.workers.track(func() tea.Msg {
-		defer cancel()
-		if err := ctx.Err(); err != nil {
-			return actionMsg{err: err}
-		}
+	kind, cursor := f.kind, m.cursor
+	return m.saveConfig("Saving…", "Saved.", func(c *settings.Config) error {
 		switch kind {
 		case "import":
-			if err := profile.AddLocal(&c, values[0], cleanPath(values[1])); err != nil {
-				return actionMsg{err: err}
-			}
+			return profile.AddLocal(c, values[0], cleanPath(values[1]))
 		case "edit":
-			if err := profile.EditLocal(&c, cursor, values[0], cleanPath(values[1])); err != nil {
-				return actionMsg{err: err}
-			}
+			return profile.EditLocal(c, cursor, values[0], cleanPath(values[1]))
 		case "settings":
-			if values[0] == "" {
-				return actionMsg{err: fmt.Errorf("enter an Xray executable")}
-			}
-			c.EnginePath = cleanPath(values[0])
-			if strings.ContainsAny(c.EnginePath, `/\`) {
-				p, err := filepath.Abs(c.EnginePath)
-				if err != nil {
-					return actionMsg{err: err}
-				}
-				c.EnginePath = p
-			}
-			c.DNSMode = strings.ToLower(values[1])
-			c.DNS = values[2]
-			c.NetworkService = values[3]
-			if _, err := c.DNSServers(); err != nil {
-				return actionMsg{err: err}
-			}
-		}
-		if kind == "settings" {
-			geoDir = engine.GeoDirectory(c.EnginePath, settings.GeoDirectory(path))
-		}
-		err := settings.Save(path, c)
-		return actionMsg{
-			geoDir:    geoDir,
-			err:       err,
-			config:    &c,
-			notice:    "Saved.",
-			closeForm: err == nil,
-			info:      inspectSelected(c),
+			return applySettings(c, values)
+		default:
+			return errors.New("unknown form")
 		}
 	})
+}
+
+func applySettings(c *settings.Config, values []string) error {
+	c.EnginePath = cleanPath(values[0])
+	if c.EnginePath == "" {
+		return errors.New("enter an Xray executable")
+	}
+	if strings.ContainsAny(c.EnginePath, `/\`) {
+		p, err := filepath.Abs(c.EnginePath)
+		if err != nil {
+			return err
+		}
+		c.EnginePath = p
+	}
+	c.DNSMode = strings.ToLower(values[1])
+	c.DNS = values[2]
+	c.NetworkService = values[3]
+	_, err := c.DNSServers()
+	return err
 }
 
 func cleanPath(s string) string {

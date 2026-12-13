@@ -225,7 +225,7 @@ func TestOverviewRetainsLaunchDetailsUntilDisconnect(t *testing.T) {
 	next := m.config
 	next.Profiles = []settings.Profile{{ID: "one", Name: "Next", Path: "next.json", Engine: "xray"}}
 	next.DNSMode = "off"
-	m.Update(actionMsg{config: &next, info: engine.Info{TUN: true, TUNIPv6: true}})
+	m.Update(configSavedMsg{config: next, info: engine.Info{TUN: true, TUNIPv6: true}})
 	if details := strings.Join(m.detailLines(200), "\n"); details != before ||
 		!strings.Contains(details, "IPv4 only") || !strings.Contains(details, "Current") {
 		t.Fatalf("saved settings changed live details: %s", details)

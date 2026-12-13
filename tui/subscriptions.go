@@ -144,26 +144,25 @@ func (m *Model) syncSubscription(source settings.Subscription, closeForm bool) t
 	return m.workers.track(func() tea.Msg {
 		defer cancel()
 		next, err := client.Sync(ctx, path, c, source, protected, report)
-		notice := "Subscription saved."
-		if err == nil {
-			count := 0
-			for _, p := range next.Profiles {
-				s, _ := next.Subscription(p.SubscriptionID)
-				if s.URL == source.URL {
-					count++
-					if closeForm && count == 1 {
-						focus = p.ID
-					}
+		if err != nil {
+			return configSavedMsg{err: err}
+		}
+		count := 0
+		for _, p := range next.Profiles {
+			s, _ := next.Subscription(p.SubscriptionID)
+			if s.URL == source.URL {
+				count++
+				if closeForm && count == 1 {
+					focus = p.ID
 				}
 			}
-			notice = fmt.Sprintf("Subscription saved · %d nodes.", count)
-			if running {
-				notice += " Current connection retained; restart to apply changes."
-			}
 		}
-		return actionMsg{
-			err:       err,
-			config:    &next,
+		notice := fmt.Sprintf("Subscription saved · %d nodes.", count)
+		if running {
+			notice += " Current connection retained; restart to apply changes."
+		}
+		return configSavedMsg{
+			config:    next,
 			notice:    notice,
 			closeForm: closeForm,
 			focusID:   focus,

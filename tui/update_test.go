@@ -447,7 +447,7 @@ func TestChangedCoreIgnoresOldUpdateResult(t *testing.T) {
 	old := m.checkUpdate()()
 	c := m.config
 	c.EnginePath = "another-core"
-	_, next := m.Update(actionMsg{config: &c})
+	_, next := m.Update(configSavedMsg{config: c})
 	m.Update(old)
 	if len(m.updates.releases) > 0 || m.updates.checking() {
 		t.Fatal("old core result changed candidate")

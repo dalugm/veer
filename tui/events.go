@@ -1,11 +1,9 @@
 package tui
 
 import (
-	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/dalugm/veer/settings"
 )
 
 // Update handles terminal input and asynchronous results.
@@ -54,8 +52,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshSnapshot()
 		m.observeTraffic(time.Time(msg))
 		return m, tea.Batch(tick(), m.refreshArchiveSearch())
-	case actionMsg:
-		return m, m.actionResult(msg)
+	case configSavedMsg:
+		return m, m.configSaved(msg)
 	case sessionMsg:
 		m.sessionResult(msg)
 	case prepareMsg:
@@ -78,47 +76,4 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
-}
-
-func (m *Model) actionResult(msg actionMsg) tea.Cmd {
-	var refresh, reloadGeo tea.Cmd
-	m.downloads = nil
-	m.busy = false
-	m.cancelWork = nil
-	m.bad = msg.err != nil
-	if msg.err != nil {
-		m.notice = msg.err.Error()
-	} else {
-		m.notice = msg.notice
-		if msg.config != nil {
-			changedCore := m.config.EnginePath != msg.config.EnginePath
-			changedChannel := m.config.CoreUpdateChannel != msg.config.CoreUpdateChannel
-			m.config = *msg.config
-			if msg.geoDir != "" && m.geoDir != msg.geoDir {
-				m.geoDir = msg.geoDir
-				reloadGeo = m.loadGeoInfo()
-			}
-			if msg.focusID != "" {
-				if index := slices.IndexFunc(
-					m.config.Profiles,
-					func(p settings.Profile) bool { return p.ID == msg.focusID },
-				); index >= 0 {
-					m.cursor = index
-				}
-			}
-			m.ensureProfileCursor()
-			m.info = msg.info
-			if changedCore {
-				m.version = "Checking…"
-				refresh = m.probeVersion(false)
-			}
-			if changedChannel || changedCore {
-				m.updates.reset()
-			}
-		}
-		if msg.closeForm {
-			m.form = nil
-		}
-	}
-	return tea.Batch(refresh, reloadGeo)
 }

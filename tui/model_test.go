@@ -186,7 +186,7 @@ func TestChangingCoreRefreshesVersion(t *testing.T) {
 	m.version = "Xray old"
 	c := m.config
 	c.EnginePath = filepath.Join(t.TempDir(), "missing-core")
-	_, cmd := m.Update(actionMsg{config: &c, notice: "Saved"})
+	_, cmd := m.Update(configSavedMsg{config: c, notice: "Saved"})
 	if cmd == nil || m.version != "Checking…" {
 		t.Fatal("core change did not refresh version")
 	}

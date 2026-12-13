@@ -83,18 +83,7 @@ type Model struct {
 	phase               int
 }
 
-type (
-	tickMsg   time.Time
-	actionMsg struct {
-		geoDir    string
-		focusID   string
-		err       error
-		notice    string
-		config    *settings.Config
-		closeForm bool
-		info      engine.Info
-	}
-)
+type tickMsg time.Time
 
 // New loads preferences and creates the terminal model.
 func New(ctx context.Context, path string, backend privilege.Backend) (*Model, error) {
@@ -117,9 +106,9 @@ func New(ctx context.Context, path string, backend privilege.Backend) (*Model, e
 		width:              100,
 		height:             32,
 		snapshot:           backend.Snapshot(),
+		info:               inspectSelected(c),
 		version:            "Checking…",
 	}
-	m.refreshInfo()
 	return m, nil
 }
 
@@ -137,10 +126,6 @@ func (m *Model) running() bool {
 	return s.CleanupPending || (s.State != session.Stopped && s.State != session.Failed)
 }
 
-func (m *Model) refreshInfo() {
-	m.info = inspectSelected(m.config)
-}
-
 func (m *Model) begin(label string) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.busy = true
@@ -150,14 +135,6 @@ func (m *Model) begin(label string) (context.Context, context.CancelFunc) {
 	m.bad = false
 	m.notice = label
 	return ctx, cancel
-}
-
-func inspectSelected(c settings.Config) engine.Info {
-	if p, ok := c.Active(); ok {
-		info, _ := engine.Inspect(p.Path)
-		return info
-	}
-	return engine.Info{}
 }
 
 func (m *Model) resize(width, height int) {
