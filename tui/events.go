@@ -46,6 +46,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case updateCheckedMsg:
 		m.updateChecked(msg)
 		return m, nil
+	case channelSavedMsg:
+		return m, m.channelSaved(msg)
 	case updateInstalledMsg:
 		m.updateInstalled(msg)
 		if msg.err == nil && m.running() {

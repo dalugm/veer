@@ -269,6 +269,61 @@ func TestChannelPersistsWithoutChecking(t *testing.T) {
 	}
 }
 
+func TestChannelSavePreservesImmediateKeys(t *testing.T) {
+	for _, tc := range []struct {
+		keys, channel string
+		checks        int
+	}{{"rr", "preview", 1}, {"hr", "stable", 1}, {"rq", "preview", 0}, {"rh", "stable", 0}} {
+		t.Run(tc.keys, func(t *testing.T) {
+			m, f := updaterModel(t)
+			press(m, 'u')
+			_, write := m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+			for _, key := range tc.keys {
+				press(m, key)
+			}
+			if f.checks != 0 ||
+				!strings.Contains(ansi.Strip(m.View().Content), "● Preview") && tc.keys == "rr" {
+				t.Fatal("channel choice not visible or checked before save")
+			}
+			runCommands(m, write)
+			disk, err := settings.Load(m.path)
+			if err != nil || m.busy || m.geoSeq != 0 || disk.CoreUpdateChannel != tc.channel ||
+				m.config.CoreUpdateChannel != tc.channel || f.checks != tc.checks ||
+				(f.checks > 0 && string(f.channel) != tc.channel) || m.updates.open == strings.Contains(tc.keys, "q") {
+				t.Fatalf(
+					"channel=%q checks=%d open=%t err=%v",
+					m.config.CoreUpdateChannel,
+					f.checks,
+					m.updates.open,
+					err,
+				)
+			}
+		})
+	}
+}
+
+func TestFailedChannelSaveDiscardsQueuedCheck(t *testing.T) {
+	m, f := updaterModel(t)
+	m.path = t.TempDir()
+	press(m, 'u')
+	cmd := m.updateKey("right")
+	press(m, 'r')
+	runCommands(m, cmd)
+	if !m.bad || m.busy || m.config.CoreUpdateChannel != "stable" || f.checks != 0 ||
+		m.updates.checkAfterSave {
+		t.Fatalf("failure not handled: %s", m.notice)
+	}
+}
+
+func TestManualVersionRefreshInvalidatesOldReleases(t *testing.T) {
+	m, f := updaterModel(t)
+	runCommands(m, m.checkUpdate())
+	m.Update(actionMsg{version: "Xray 2.0.0"})
+	if m.updates.current != "v2.0.0" || m.selectedUpdate() != nil || f.checks != 1 {
+		t.Fatal("disk version did not invalidate old releases")
+	}
+}
+
 type updateRunningBackend struct{ idleBackend }
 
 func (updateRunningBackend) Snapshot() session.Snapshot {

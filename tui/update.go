@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -35,6 +34,8 @@ type appUpdate struct {
 	open, checking          bool
 	restartPending          bool
 	recentInstall           bool
+	pendingChannel          string
+	checkAfterSave          bool
 	seq                     uint64
 	cancel                  context.CancelFunc
 }
@@ -142,8 +143,56 @@ func (m *Model) updateChecked(msg updateCheckedMsg) {
 	}
 }
 
+type channelSavedMsg struct {
+	channel string
+	err     error
+}
+
+// Only one settings write may run at a time. Keep the last channel choice
+// visible and remember an explicit refresh while the write is in flight.
+func (m *Model) chooseChannel(channel string) tea.Cmd {
+	if m.updates.pendingChannel != "" {
+		if m.updates.pendingChannel != channel {
+			m.updates.pendingChannel = channel
+			m.updates.checkAfterSave = false
+		}
+		return nil
+	}
+	if channel == m.config.CoreUpdateChannel {
+		return nil
+	}
+	m.resetReleases()
+	m.busy, m.bad = true, false
+	m.busyLabel, m.notice = "", ""
+	m.updates.pendingChannel = channel
+	c, path := m.config, m.path
+	c.CoreUpdateChannel = channel
+	return m.workers.track(func() tea.Msg {
+		return channelSavedMsg{channel, settings.Save(path, c)}
+	})
+}
+
+func (m *Model) channelSaved(msg channelSavedMsg) tea.Cmd {
+	want := m.updates.pendingChannel
+	m.updates.pendingChannel, m.busy = "", false
+	if msg.err != nil {
+		m.updates.checkAfterSave = false
+		m.bad, m.notice = true, "Cannot save update channel: "+msg.err.Error()
+		return nil
+	}
+	m.config.CoreUpdateChannel = msg.channel
+	if want != msg.channel {
+		return m.chooseChannel(want)
+	}
+	if m.updates.checkAfterSave {
+		m.updates.checkAfterSave = false
+		return m.checkUpdate()
+	}
+	return nil
+}
+
 func (m *Model) updateKey(key string) tea.Cmd {
-	if m.busy {
+	if m.busy && m.updates.pendingChannel == "" {
 		if key == "esc" && m.cancelWork != nil {
 			m.cancelWork()
 			m.notice = "Cancelling…"
@@ -152,6 +201,7 @@ func (m *Model) updateKey(key string) tea.Cmd {
 	}
 	switch key {
 	case "esc", "q":
+		m.updates.checkAfterSave = false
 		m.cancelUpdateCheck()
 		if m.updates.checking {
 			m.updates.seq++
@@ -160,31 +210,19 @@ func (m *Model) updateKey(key string) tea.Cmd {
 		}
 		m.updates.open = false
 	case "r":
-		if !m.updates.checking {
+		if m.updates.pendingChannel != "" {
+			m.updates.checkAfterSave = true
+		} else if !m.updates.checking {
 			return m.checkUpdate()
 		}
 	case "b":
-		if m.availableBackup() != "" {
+		if !m.busy && m.availableBackup() != "" {
 			m.confirmation = "restore-update"
 		}
-	case "h", "l", "left", "right":
-		c := m.config
-		c.CoreUpdateChannel = "stable"
-		if key == "l" || key == "right" {
-			c.CoreUpdateChannel = "preview"
-		}
-		if c.CoreUpdateChannel == m.config.CoreUpdateChannel {
-			return nil
-		}
-		m.cancelUpdateCheck()
-		m.updates.seq++
-		m.updates.checking, m.updates.latest = false, nil
-		m.updates.releases, m.updates.cursor = nil, 0
-		m.updates.status = "Press r to check."
-		// Serialize settings writes without showing progress for this preference.
-		m.busy, m.bad = true, false
-		m.busyLabel, m.notice = "", ""
-		return m.save(c, "", false)
+	case "h", "left":
+		return m.chooseChannel("stable")
+	case "l", "right":
+		return m.chooseChannel("preview")
 	case "j", "down":
 		m.moveUpdateSelection(1)
 	case "k", "up":
@@ -314,70 +352,6 @@ func (m *Model) updateInstalled(msg updateInstalledMsg) {
 		m.bad = true
 		m.notice = "Core changed, but backup settings could not be saved: " + msg.saveErr.Error() + ". Backup: " + msg.result.BackupPath
 	}
-}
-
-func (m *Model) updateView(w, h int) string {
-	preview := m.config.CoreUpdateChannel == "preview"
-	version := strong.Render(
-		"Xray " + safe(m.updates.current) + " · " + m.versionChannelLabel(m.version),
-	)
-	channel := choiceLabel("Stable", !preview) + "   " + choiceLabel("Preview", preview)
-	details := []string{
-		faint.Render("Installed  ") + version,
-		faint.Render("Channel    ") + channel,
-	}
-	if m.availableBackup() != "" {
-		details = append(details, actionHint("b", "Restore previous version"))
-	}
-	if h-4-len(details) > 2 {
-		details = append(details, panelRule(w-4))
-	}
-	if count := len(m.updates.releases); count > 0 {
-		heading := fmt.Sprintf("RELEASES    %d/%d", m.updates.cursor+1, count)
-		details = append(
-			details,
-			strong.Render(
-				heading,
-			)+"    "+actionHint(
-				"r",
-				"check",
-			)+"   "+actionHint(
-				"Enter",
-				"install",
-			),
-		)
-		details = append(details, m.releaseList(w-4, h-4-len(details))...)
-	} else {
-		status := accent.Render(safe(m.updates.status))
-		if m.updates.status == "Press r to check." {
-			status = actionHint("r", "Check for releases")
-		}
-		details = append(details, status)
-	}
-	return box("XRAY UPDATE", strings.Join(details, "\n"), w, h)
-}
-
-func (m *Model) releaseList(width, rows int) []string {
-	count := len(m.updates.releases)
-	rows = max(1, rows)
-	start := max(0, m.updates.cursor-rows+1)
-	focused := focusRow.Width(width)
-	var lines []string
-	for i := start; i < min(count, start+rows); i++ {
-		release := m.updates.releases[i]
-		channel := "Stable"
-		if release.Prerelease {
-			channel = "Preview"
-		}
-		row := fmt.Sprintf("%-18s  %s", safe(release.Version), channel)
-		if i == m.updates.cursor {
-			row = focused.Render(clip(focusMarker+row, width))
-		} else {
-			row = "  " + row
-		}
-		lines = append(lines, row)
-	}
-	return lines
 }
 
 func (m *Model) selectedUpdate() *update.Release {

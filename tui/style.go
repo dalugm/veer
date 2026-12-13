@@ -36,7 +36,22 @@ func actionHint(key, label string) string {
 }
 
 func panelRule(width int) string {
-	return faint.Render(strings.Repeat("─", max(0, width)))
+	return lipgloss.NewStyle().Foreground(border).Render(strings.Repeat("─", max(0, width)))
+}
+
+const fieldWidth = 13
+
+func fieldRow(label, value string) string {
+	return faint.Width(fieldWidth).Render(label) + value
+}
+
+// Center short prompts within the available rows, including compact panels.
+func promptBlock(w, h int, lines ...string) string {
+	lines = lines[:min(len(lines), max(0, h))]
+	for i, line := range lines {
+		lines[i] = lipgloss.PlaceHorizontal(w, lipgloss.Center, clip(line, w))
+	}
+	return lipgloss.PlaceVertical(h, lipgloss.Center, strings.Join(lines, "\n"))
 }
 
 func safe(s string) string {
