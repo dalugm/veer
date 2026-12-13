@@ -176,6 +176,7 @@ func (m *Model) stop() tea.Cmd {
 }
 
 func (m *Model) quit() tea.Cmd {
+	m.modes.stop()
 	m.updates.cancelCheck()
 	m.updates.checkAfterSave = false
 	m.logs.archive.clear()

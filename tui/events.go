@@ -55,6 +55,12 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshSnapshot()
 		m.observeTraffic(time.Time(msg))
 		return m, tea.Batch(tick(), m.refreshArchiveSearch())
+	case profileModesMsg:
+		if msg.seq == m.modes.seq {
+			m.modes.paths = msg.paths
+			m.modes.cancel = nil
+			m.ensureProfileCursor()
+		}
 	case configSavedMsg:
 		return m, m.configSaved(msg)
 	case sessionMsg:

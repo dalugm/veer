@@ -45,6 +45,7 @@ type Model struct {
 
 	snapshot         session.Snapshot
 	activeConnection *connectionDetails
+	pendingConnect   string
 	info             engine.Info
 	traffic          trafficHistory
 	now              time.Time
@@ -65,6 +66,8 @@ type Model struct {
 	showDetails           bool
 	detailOffset          int
 	profileFilter         string
+	profileSource         sourceFilter
+	modes                 profileModes
 	search                *listSearch
 	logs                  logState
 
@@ -140,6 +143,7 @@ func (m *Model) begin(label string) (context.Context, context.CancelFunc) {
 // Release the foreground controls. A successful Start passes its context
 // to the running session, which must outlive the start command.
 func (m *Model) finishWork() {
+	m.pendingConnect = ""
 	m.busy = false
 	m.busyLabel = ""
 	m.cancelWork = nil

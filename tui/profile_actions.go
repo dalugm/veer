@@ -35,3 +35,18 @@ func (m *Model) removeProfile() tea.Cmd {
 		return profile.Remove(c, index)
 	})
 }
+
+// A focused row may differ from the saved selection, particularly after filtering.
+func (m *Model) connectFocused() tea.Cmd {
+	if !m.hasFocusedProfile() {
+		return nil
+	}
+	if m.config.Profiles[m.cursor].ID == m.config.Selected {
+		return m.connect()
+	}
+	save := m.selectProfile()
+	if save != nil {
+		m.pendingConnect = m.config.Profiles[m.cursor].ID
+	}
+	return save
+}

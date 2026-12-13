@@ -23,7 +23,7 @@ func (m *Model) startSearch() tea.Cmd {
 	}
 	input := textinput.New()
 	input.Prompt = "/ "
-	input.Placeholder = "Search name, engine or path"
+	input.Placeholder = "Search name, source, mode or path"
 	previous := m.profileFilter
 	if m.page == Logs {
 		input.Placeholder = "Search current session logs"

@@ -63,9 +63,13 @@ func (m *Model) helpView(w, h int) string {
 			lines = append(
 				lines,
 				hints(keySearch, keySelect)+"  Esc clear filters",
-				hints(keyAdd, keySubscribe, keyRefresh),
+				keySourcePrev.Help().Key+" / "+keySourceNext.Help().Key+" source  "+hints(
+					keyAdd,
+					keySubscribe,
+					keyRefresh,
+				),
 				hints(keyEdit, keyRemove, keyQR, keyDetails),
-				keyConnect.hint()+" selected profile  "+keyStop.hint(),
+				keyConnect.hint()+" focused profile  "+keyStop.hint(),
 			)
 		case Logs:
 			lines = append(lines, hints(keySearch, keyApply)+"  Esc clear search",

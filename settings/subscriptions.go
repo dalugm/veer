@@ -11,6 +11,7 @@ import (
 // URL may contain bearer credentials. Only the editing form may display it;
 // general views, logs and errors must omit it.
 type Subscription struct {
+	UpdatedAt   int64  `json:"updated_at,omitempty"`
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	URL         string `json:"url"`

@@ -4,19 +4,32 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/dalugm/veer/session"
 )
 
 func (m *Model) visibleProfiles() []int {
 	query := strings.ToLower(strings.TrimSpace(m.profileFilter))
 	indices := make([]int, 0, len(m.config.Profiles))
 	for i, p := range m.config.Profiles {
-		if query == "" ||
-			strings.Contains(strings.ToLower(safe(p.Name+" "+p.Engine+" "+p.Path)), query) {
-			indices = append(indices, i)
+		if !m.profileSource.matches(p.SubscriptionID) {
+			continue
 		}
+		if query != "" {
+			mode, source := m.profileLabels(p)
+			if !strings.Contains(
+				strings.ToLower(
+					safe(strings.Join([]string{p.Name, p.Engine, p.Path, source, mode}, " ")),
+				),
+				query,
+			) {
+				continue
+			}
+		}
+		indices = append(indices, i)
 	}
 	return indices
 }
@@ -50,18 +63,35 @@ func (m *Model) hasFocusedProfile() bool {
 		slices.Contains(m.visibleProfiles(), m.cursor)
 }
 
-func (m *Model) profileBody(w, h int) string {
-	indices := m.visibleProfiles()
-	count := fmt.Sprintf("%d profiles", len(indices))
-	if len(indices) == 1 {
+func (m *Model) profileHeader(w, total int) (string, []sourceHit) {
+	count := fmt.Sprintf("%d profiles", total)
+	if total == 1 {
 		count = "1 profile"
 	}
-	search := actionHint("/", "Search profiles")
-	if m.profileFilter != "" {
-		search = "/ " + safe(m.profileFilter) + "  · Esc clear"
-		count = fmt.Sprintf("%d of %d profiles", len(indices), len(m.config.Profiles))
+	if m.profileFilter != "" || m.profileSource != (sourceFilter{}) {
+		count = fmt.Sprintf("%d/%d", total, len(m.config.Profiles))
 	}
-	lines := []string{spread(faint.Render(search), faint.Render("  "+count), w)}
+	if m.profileFilter != "" {
+		count = clip("/ "+safe(m.profileFilter), w/3) + "  " + count
+	}
+	left := keySearch.action("Search profiles")
+	var hits []sourceHit
+	if len(m.config.Subscriptions) != 0 {
+		left, hits = m.sourceBar(w - ansi.StringWidth(count) - 2)
+	}
+	return spread(left, faint.Render("  "+count), w), hits
+}
+
+func (m *Model) profileWindow(indices []int, rows int) []int {
+	position := slices.Index(indices, m.cursor)
+	start := max(0, position-rows+1)
+	return indices[start:min(len(indices), start+rows)]
+}
+
+func (m *Model) profileBody(w, h int) string {
+	indices := m.visibleProfiles()
+	header, _ := m.profileHeader(w, len(indices))
+	lines := []string{header}
 	if len(indices) == 0 {
 		if len(m.config.Profiles) == 0 {
 			lines = append(
@@ -71,56 +101,71 @@ func (m *Model) profileBody(w, h int) string {
 					h-1,
 					strong.Render("No profiles yet"),
 					"",
-					actionHint("a", "Add config")+"   "+actionHint("u", "Import subscription"),
+					keyAdd.action("Add config")+"   "+keySubscribe.action("Import subscription"),
 				),
 			)
 		} else {
 			lines = append(
 				lines,
-				promptBlock(w, h-1, "No matching profiles.", actionHint("Esc", "Clear search")),
+				promptBlock(w, h-1, "No matching profiles.", keyCancel.action("Clear filters")),
 			)
 		}
 		return strings.Join(lines, "\n")
 	}
-	nameWidth := min(38, w/3)
-	const engineWidth, statusWidth = 6, 8
-	pathWidth := w - nameWidth - engineWidth - statusWidth - 6
-	nameColumn := lipgloss.NewStyle().Width(nameWidth)
-	engineColumn := lipgloss.NewStyle().Width(engineWidth)
-	statusColumn := lipgloss.NewStyle().Width(statusWidth)
-	columns := func(name, engine, status, path string) string {
-		return nameColumn.Render(clip(safe(name), nameWidth)) + "  " +
-			engineColumn.Render(clip(safe(engine), engineWidth)) + "  " +
-			statusColumn.Render(status) + "  " + profilePath(path, pathWidth)
+	nameWidth := min(34, w*24/100)
+	sourceWidth := min(24, max(8, w/7))
+	const modeWidth, statusWidth = 6, 9
+	pathWidth := w - nameWidth - modeWidth - statusWidth - sourceWidth - 8
+	column := func(text string, width int) string {
+		return lipgloss.NewStyle().Width(width).Render(clip(text, width))
 	}
-	lines = append(lines, faint.Render(columns("  NAME", "ENGINE", "STATUS", "CONFIG PATH")))
-	rows := max(1, h-5)
-	position := slices.Index(indices, m.cursor)
-	start := max(0, position-rows+1)
+	columns := func(name, mode, status, source, path string) string {
+		return strings.Join([]string{
+			column(name, nameWidth), column(mode, modeWidth), column(status, statusWidth),
+			column(source, sourceWidth), profilePath(path, pathWidth),
+		}, "  ")
+	}
+	lines = append(
+		lines,
+		faint.Render(columns("  NAME", "MODE", "STATUS", "SOURCE", "CONFIG PATH")),
+	)
 	focused := focusRow.Width(w)
-	for _, i := range indices[start:min(len(indices), start+rows)] {
+	for _, i := range m.profileWindow(indices, max(1, h-5)) {
 		p := m.config.Profiles[i]
+		mode, source := m.profileLabels(p)
 		status := ""
-		if p.ID == m.config.Selected {
+		if m.activeConnection != nil && m.snapshot.State == session.Running &&
+			p.ID == m.activeConnection.profile.ID {
+			status = accent.Render("● Running")
+		} else if p.ID != "" &&
+			p.ID == m.config.Selected {
 			status = "Selected"
 		}
 		mark := "  "
 		if i == m.cursor {
 			mark = focusMarker
 		}
-		line := columns(mark+p.Name, p.Engine, status, p.Path)
+		name := safe(p.Name)
+		if p.SubscriptionID != "" {
+			name = strings.TrimPrefix(name, source+" / ")
+		}
+		line := columns(mark+name, mode, status, source, p.Path)
 		if i == m.cursor {
 			line = focused.Render(line)
 		}
 		lines = append(lines, line)
 	}
-	if position >= 0 {
-		p := m.config.Profiles[indices[position]]
+	if slices.Contains(indices, m.cursor) {
+		p := m.config.Profiles[m.cursor]
 		label := faint.Render("Focused  ") + strong.Render(safe(p.Name))
-		actions := actionHint("i", "details")
+		actions := keyDetails.styledHint()
 		if source, ok := m.config.Subscription(p.SubscriptionID); ok {
-			label += faint.Render(" · " + safe(source.Name))
-			actions += "   " + actionHint("r", "refresh subscription")
+			if source.UpdatedAt > 0 {
+				label += faint.Render(
+					" · Updated " + time.Unix(source.UpdatedAt, 0).Format("2006-01-02 15:04"),
+				)
+			}
+			actions += "   " + keyRefresh.styledHint()
 		}
 		lines = append(lines,
 			panelRule(w),

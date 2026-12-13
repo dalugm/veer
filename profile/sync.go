@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dalugm/veer/download"
 	"github.com/dalugm/veer/engine"
@@ -166,6 +167,7 @@ func (client Client) Sync(
 			"the subscription removed the active node; disconnect before refreshing",
 		)
 	}
+	source.UpdatedAt = time.Now().Unix()
 	index := slices.IndexFunc(
 		next.Subscriptions,
 		func(s settings.Subscription) bool { return s.ID == source.ID },

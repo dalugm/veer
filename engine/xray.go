@@ -33,6 +33,7 @@ type Info struct {
 	LuaRouting    bool
 	Endpoints     []string
 	ProxyEndpoint string
+	ProxyProtocol string
 	LogFiles      []LogFile
 }
 
@@ -172,6 +173,11 @@ func Inspect(path string) (Info, error) {
 		}
 		if strings.HasPrefix(host, "/") {
 			continue
+		}
+		if info.ProxyProtocol == "" || in.Protocol == "mixed" {
+			info.ProxyProtocol = in.Protocol
+		} else if info.ProxyProtocol != in.Protocol && info.ProxyProtocol != "mixed" {
+			info.ProxyProtocol = "proxy"
 		}
 		info.Endpoints = append(info.Endpoints, net.JoinHostPort(host, strconv.Itoa(port)))
 		// System proxy configuration carries no credentials. Authenticated

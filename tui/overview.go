@@ -158,6 +158,12 @@ func (m *Model) detailLines(w int) []string {
 				"SOURCE   "+safe(source.Name),
 				"PRESET   "+safe(source.ConfigMode()),
 			)
+			if source.UpdatedAt > 0 {
+				lines = append(
+					lines,
+					"UPDATED  "+time.Unix(source.UpdatedAt, 0).Format(time.DateTime),
+				)
+			}
 			if source.ConfigMode() == "custom" {
 				lines = append(lines, "BASE     "+safe(source.Template))
 				if source.OutboundTag != "" {

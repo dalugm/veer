@@ -31,13 +31,15 @@ Terminal is recommended on Windows.
    provide its full path.
 2. Press **Ctrl+S** to save. Press **v** to check the core version.
 3. Press **a** to add an existing Xray JSON configuration.
-4. In **Profiles**, focus a profile and press **Enter** to select it,
-   then **c** to connect.
+4. In **Profiles**, focus a row and press **c** to select and connect.
+   **Enter** saves the selection without starting Xray.
 5. Press **3** to inspect logs, **s** to disconnect, and **q** to
    quit.
 
-Profiles list each configuration's name, engine and file path. Local
-profiles reference existing files. URL subscriptions import VLESS nodes
+Profiles show the mode, connection status, source and file path for each
+configuration. The arrow marks keyboard focus. **Selected** marks the saved
+choice and **Running** marks the live session. Local profiles reference
+existing files. URL subscriptions import VLESS nodes
 using built-in client defaults or an existing Xray JSON configuration. Veer does
 not install Xray automatically or provide a built-in JSON editor.
 
@@ -106,7 +108,7 @@ profile is not silently replaced by another node.
 | Page           | Contents and actions                                                                                                                                                                            |
 |----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **1 Overview** | Connection status beside the selected profile, core version, traffic chart, mode, DNS and listeners. **i** opens process and path details.                                                      |
-| **2 Profiles** | **/** filters names, engines and paths. **Enter** selects; **a** adds a local config, **u** adds a subscription, **r** refreshes its nodes. **e** edits and **d** removes a local profile or an entire subscription. **c** connects and **y** shares the focused profile. |
+| **2 Profiles** | **/** searches names, modes, sources and paths. **[** and **]** filter by source. **Enter** selects, **a** adds a local config, **u** adds a subscription, **r** refreshes its nodes. **e** edits and **d** removes a local profile or an entire subscription. **c** connects and **y** shares the focused profile. |
 | **3 Logs**     | Console output and newly appended file logs, with severity, timestamps and sources. **/** searches the current session; **G** follows the latest output.                                        |
 | **4 Tools**    | Geosite and GeoIP versions or file timestamps. **g** updates Geo assets; **u** opens the Xray core updater. |
 | **5 Settings** | **e** edits the core path and DNS preferences. **v** checks the core version. The shared Geo directory is shown here. |
@@ -120,7 +122,7 @@ Outside forms and search:
 | **gg / G**, **Home / End**            | First/last row in Profiles and Logs                    |
 | **Ctrl+d/u**                          | Half-page down/up                                      |
 | **Ctrl+f/b**, **Page Down / Page Up** | Full-page down/up                                      |
-| **c / s**                             | Connect the selected profile / stop                    |
+| **c / s**                             | Connect the focused row in Profiles or the saved selection elsewhere / stop |
 | **?** or **F1**                       | Contextual help. Use **F1** in text fields to keep **?** available for typing. |
 | **q**, **Ctrl+C**                     | Quit; an active connection may prompt for confirmation |
 
@@ -129,8 +131,10 @@ without cancelling it. Text inputs and confirmation dialogs retain keyboard focu
 
 In Profiles and Logs search, **Enter** keeps the filter, **Ctrl+U**
 clears the input, and **Esc** cancels editing. Outside search, **Esc**
-clears the applied filter. Profile actions use the focused visible
-row; connecting uses the selected profile.
+clears the applied filters. In Profiles, press **[** and **]**
+to cycle through All, Local and individual subscriptions. The focused row
+shows when its subscription was last refreshed successfully, if known.
+Press **i** to see the full path and source details.
 
 ### Log files and read access
 

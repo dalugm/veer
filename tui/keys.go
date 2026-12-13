@@ -77,6 +77,8 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 	if m.busy {
 		m.pendingG = false
 		if keyCancel.matches(msg.String()) && m.cancelWork != nil {
+			// The selection may already be on disk with its result still queued.
+			m.pendingConnect = ""
 			m.cancelWork()
 			m.notice = "Cancelling…"
 		}
@@ -107,7 +109,7 @@ func (m *Model) pageKey(key string) tea.Cmd {
 	case keyCancel.matches(key):
 		switch m.page {
 		case Profiles:
-			m.profileFilter = ""
+			m.profileFilter, m.profileSource = "", sourceFilter{}
 			m.ensureProfileCursor()
 		case Logs:
 			m.logs.filter, m.logs.offset = "", 0
@@ -136,6 +138,9 @@ func (m *Model) pageKey(key string) tea.Cmd {
 			}
 		}
 	case keyConnect.matches(key):
+		if m.page == Profiles {
+			return m.connectFocused()
+		}
 		return m.connect()
 	case keyStop.matches(key):
 		return m.stop()
@@ -143,6 +148,10 @@ func (m *Model) pageKey(key string) tea.Cmd {
 		return m.restart()
 	case m.page == Profiles && keyRefresh.matches(key):
 		return m.refreshSubscription()
+	case m.page == Profiles && keySourcePrev.matches(key):
+		m.moveSource(-1)
+	case m.page == Profiles && keySourceNext.matches(key):
+		m.moveSource(1)
 	case keyVersion.matches(key):
 		return m.probeVersion(true)
 	case keyGeo.matches(key):
@@ -181,6 +190,9 @@ func (m *Model) switchTab(page Page) tea.Cmd {
 	m.pendingG = false
 	m.updates.open = false
 	m.page = page
+	if page == Profiles {
+		return m.loadProfileModes()
+	}
 	if page == Tools {
 		return m.loadGeoInfo()
 	}

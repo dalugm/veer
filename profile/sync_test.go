@@ -53,7 +53,8 @@ func TestSyncDefaultProfilesRefreshBootstrapAndChangeMode(t *testing.T) {
 				t.Fatal("node credentials are not private")
 			}
 			loaded, err := settings.Load(path)
-			if err != nil || loaded.Subscriptions[0].ConfigMode() != mode ||
+			if err != nil || loaded.Subscriptions[0].UpdatedAt == 0 ||
+				loaded.Subscriptions[0].ConfigMode() != mode ||
 				loaded.Subscriptions[0].Template != "" {
 				t.Fatal("default mode did not survive reload", err)
 			}

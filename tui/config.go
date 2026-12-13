@@ -59,6 +59,7 @@ func (m *Model) saveConfig(label, notice string, edit func(*settings.Config) err
 }
 
 func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
+	connect := m.pendingConnect != "" && m.pendingConnect == msg.config.Selected
 	m.finishWork()
 	m.bad = msg.err != nil
 	if msg.err != nil {
@@ -73,7 +74,17 @@ func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
 	if msg.closeForm {
 		m.form = nil
 	}
+	if len(m.config.Subscriptions) == 0 {
+		m.profileSource = sourceFilter{}
+	} else if m.profileSource.id != "" {
+		if _, ok := m.config.Subscription(m.profileSource.id); !ok {
+			m.profileSource = sourceFilter{}
+		}
+	}
 	m.restoreProfileCursor(msg.focusID)
+	if connect {
+		return m.connect()
+	}
 
 	var refresh, reloadGeo tea.Cmd
 	if changedCore {
@@ -84,5 +95,9 @@ func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
 		m.geoDir = msg.geoDir
 		reloadGeo = m.loadGeoInfo()
 	}
-	return tea.Batch(refresh, reloadGeo)
+	var modes tea.Cmd
+	if m.page == Profiles && msg.closeForm {
+		modes = m.loadProfileModes()
+	}
+	return tea.Batch(refresh, reloadGeo, modes)
 }
