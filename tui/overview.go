@@ -177,27 +177,11 @@ func (m *Model) detailsWidth() int { return max(1, min(m.width-2, 100)-4) }
 func (m *Model) detailsKey(key string) {
 	m.pendingG = false
 	limit := max(0, len(m.detailLines(m.detailsWidth()))-m.detailsRows())
-	switch key {
-	case "esc", "q", "i":
+	if keyBack.matches(key) || keyDetails.matches(key) {
 		m.showDetails = false
-	case "j", "down":
-		m.detailOffset++
-	case "k", "up":
-		m.detailOffset--
-	case "ctrl+d":
-		m.detailOffset += max(1, m.detailsRows()/2)
-	case "ctrl+u":
-		m.detailOffset -= max(1, m.detailsRows()/2)
-	case "ctrl+f", "pgdown":
-		m.detailOffset += m.detailsRows()
-	case "ctrl+b", "pgup":
-		m.detailOffset -= m.detailsRows()
-	case "G", "end":
-		m.detailOffset = limit
-	case "g", "home":
-		m.detailOffset = 0
+		return
 	}
-	m.detailOffset = min(limit, max(0, m.detailOffset))
+	m.detailOffset = scrollPosition(key, m.detailOffset, m.detailsRows(), limit)
 }
 
 func (m *Model) detailsView(w, h int) string {

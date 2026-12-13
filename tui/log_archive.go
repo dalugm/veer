@@ -127,8 +127,8 @@ func (m *Model) navigateArchivedLogs(key string) (bool, tea.Cmd) {
 	if m.page != Logs || !m.archivedLogs() {
 		return false, nil
 	}
-	first := key == "home" || (key == "g" && m.pendingG)
-	last := key == "G" || key == "end"
+	first := keyHome.matches(key) || (keyTop.matches(key) && m.pendingG)
+	last := keyEnd.matches(key)
 	if first || last {
 		m.pendingG = false
 		m.logs.offset = 0
@@ -151,17 +151,17 @@ func (m *Model) navigateArchivedLogs(key string) (bool, tea.Cmd) {
 		}
 		return true, cmd
 	}
-	switch key {
-	case "k", "up", "ctrl+u", "ctrl+b", "pgup", "j", "down", "ctrl+d", "ctrl+f", "pgdown":
+	if delta := scrollDelta(key, m.navigationRows()); delta != 0 {
 		old := m.logs.offset
-		m.navigate(key)
+		m.pendingG = false
+		m.moveNavigation(delta)
 		if old != m.logs.offset {
 			if m.logs.offset > 0 || m.logs.archive.result.Skip > 0 {
 				m.logs.archive.pause()
 			}
 			return true, nil
 		}
-		older := key == "k" || key == "up" || key == "ctrl+u" || key == "ctrl+b" || key == "pgup"
+		older := delta < 0
 		skip := m.logs.archive.result.Skip
 		if older && skip+len(m.logs.archive.result.Lines) < m.logs.archive.result.Matches {
 			m.logs.offset = 0

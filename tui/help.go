@@ -9,69 +9,87 @@ import (
 func (m *Model) helpView(w, h int) string {
 	title := "KEYBOARD · " + pageNames[m.page]
 	var lines []string
-	if m.form != nil && m.form.kind == "geo" {
+	switch {
+	case m.confirmation != "":
+		lines = []string{hints(keyConfirm, keyDecline)}
+	case m.search != nil:
+		title = "KEYBOARD · SEARCH"
+		lines = []string{hints(keyApply, keyClear, keyCancel)}
+	case m.form != nil && !m.form.geoSourceField():
+		title = "KEYBOARD · " + strings.ToUpper(m.form.title)
+		lines = []string{
+			hints(keyNextField, keyPrevField),
+			hints(keySubmit, keyCancel),
+			"Enter   Next field or submit on last field",
+		}
+		if m.form.kind == "subscription" {
+			lines = append(lines, keyReveal.hint()+" in URL field", "←/→    Choose configuration")
+		}
+		if m.form.pathField() {
+			lines = append(lines, "↑/↓    Choose a path · Tab complete")
+		}
+	case m.form != nil:
 		title = "KEYBOARD · GEO UPDATE"
 		lines = []string{
 			"↑/↓ or j/k   Move between ruleset and mirror",
 			"←/→ or h/l   Change the focused option",
-			"Enter / Ctrl+S   Download selected ruleset",
-			"Esc          Cancel operation / back",
+			keyDownload.Help().Key + " / " + keySubmit.Help().Key + "   Download selected ruleset",
+			keyCancel.Help().Key + "          Cancel operation / back",
 		}
-	} else if m.updates.open {
+	case m.updates.open:
 		title = "KEYBOARD · XRAY UPDATE"
 		lines = []string{
-			"Click / 1–5  Switch pages; keep operation running",
-			"↑/↓ or j/k   Move between versions",
+			keyTab.hint() + " · Click a tab to switch",
+			"↑/↓ or j/k   Choose a version",
 			"←/→ or h/l   Stable / Preview channel",
-			"r            Check releases",
-			"Home / End   First / last version",
-			"Ctrl+d/u     Half page down/up",
-			"Ctrl+f/b     Full page down/up",
-			"Enter        Confirm download and install",
-			"b            Restore previous core",
-			"Esc          Cancel operation / back",
+			keyCheck.Help().Key + "            Check releases",
+			hints(keyHome, keyEnd) + " · PgUp/PgDn page",
+			"Ctrl+d/u     Half page · Ctrl+f/b full page",
+			keyInstall.Help().Key + "        Confirm download and install",
+			keyRestore.Help().Key + "            Restore previous core",
+			keyCancel.Help().Key + "          Cancel operation / back",
 		}
-	} else {
+	default:
 		lines = []string{
-			"h/l or 1–5   Switch pages",
-			"Tab/Shift+Tab  Switch to next/previous page",
-			"↑/↓ or j/k   Move row or scroll current page",
-			"gg / G       First / last row; G follows logs",
-			"Ctrl+d/u     Half page down/up",
-			"Ctrl+f/b     Full page down/up",
+			keyTab.hint() + " · h/l or Tab/Shift+Tab",
+			hints(keyUp, keyDown) + "",
+			hints(keyTop, keyEnd) + " · G follows logs",
+			hints(keyHalfUp, keyHalfDown),
+			hints(keyPageUp, keyPageDown),
 			"",
 		}
 		switch m.page {
 		case Profiles:
-			lines = append(lines, "/ search · Enter select · Esc clear search",
-				"a add · u subscribe · r refresh subscription",
-				"e edit · d remove profile/subscription · y QR · i details",
-				"c connect selected profile · s stop")
+			lines = append(
+				lines,
+				hints(keySearch, keySelect)+"  Esc clear filters",
+				hints(keyAdd, keySubscribe, keyRefresh),
+				hints(keyEdit, keyRemove, keyQR, keyDetails),
+				keyConnect.hint()+" selected profile  "+keyStop.hint(),
+			)
 		case Logs:
-			lines = append(lines, "/ search · Enter apply · Esc clear search",
-				"c connect · s stop · a add profile",
+			lines = append(lines, hints(keySearch, keyApply)+"  Esc clear search",
+				hints(keyConnect, keyStop, keyAdd),
 				"Log messages wrap inside the message column.",
 				"G resumes following the latest output.")
 		case Tools:
-			lines = append(lines, "g update Geo assets · u update Xray",
-				"c connect · s stop · a add profile",
-				"v check core version")
+			lines = append(
+				lines,
+				hints(keyGeo, keyUpdate, keyVersion),
+				hints(keyConnect, keyStop, keyAdd),
+			)
 		case Settings:
-			lines = append(lines, "e edit settings · v check core version",
-				"c connect · s stop · a add profile",
-				"Forms: Tab next · Ctrl+S save · Esc cancel")
+			lines = append(lines, hints(keyEdit, keyVersion), hints(keyConnect, keyStop, keyAdd),
+				"Forms   "+hints(keyNextField, keySubmit, keyCancel))
 		default:
-			lines = append(lines, "c connect · r restart · s stop · a add profile",
-				"y share active profile as QR · v core version",
-				"i connection details · Tab next page")
+			lines = append(
+				lines,
+				hints(keyConnect, keyRestart, keyStop, keyAdd),
+				hints(keyQR, keyVersion, keyDetails),
+			)
 		}
 	}
-	lines = append(lines, "Esc / q / ? close help · Ctrl+C stop and quit")
-	content := box(
-		title,
-		strings.Join(lines, "\n"),
-		min(w-2, 76),
-		16,
-	)
+	lines = append(lines, "Esc / q / ? close help · "+keyExit.hint())
+	content := box(title, strings.Join(lines, "\n"), min(w-2, 76), 16)
 	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, content)
 }

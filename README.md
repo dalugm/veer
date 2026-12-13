@@ -121,7 +121,7 @@ Outside forms and search:
 | **Ctrl+d/u**                          | Half-page down/up                                      |
 | **Ctrl+f/b**, **Page Down / Page Up** | Full-page down/up                                      |
 | **c / s**                             | Connect the selected profile / stop                    |
-| **?**                                 | Contextual keyboard help                               |
+| **?** or **F1**                       | Contextual help. Use **F1** in text fields to keep **?** available for typing. |
 | **q**, **Ctrl+C**                     | Quit; an active connection may prompt for confirmation |
 
 **1–5** also switch pages from the Xray updater and during an operation,

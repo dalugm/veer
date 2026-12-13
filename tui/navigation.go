@@ -5,7 +5,7 @@ import "slices"
 // navigate handles normal-mode navigation only. Forms and confirmations receive
 // their keys before this function, so text input never becomes a Vim command.
 func (m *Model) navigate(key string) bool {
-	if key == "g" && (m.page == Profiles || m.page == Logs) {
+	if keyTop.matches(key) && (m.page == Profiles || m.page == Logs) {
 		if m.pendingG {
 			m.jumpNavigation(false)
 		}
@@ -14,29 +14,21 @@ func (m *Model) navigate(key string) bool {
 	}
 	m.pendingG = false
 	rows := m.navigationRows()
-	switch key {
-	case "h", "left", "shift+tab":
+	switch {
+	case keyLeft.matches(key), keyPrevField.matches(key):
 		m.page = (m.page + Page(len(pageNames)) - 1) % Page(len(pageNames))
-	case "l", "right", "tab":
+	case keyRight.matches(key), keyNextField.matches(key):
 		m.page = (m.page + 1) % Page(len(pageNames))
-	case "j", "down":
-		m.moveNavigation(1)
-	case "k", "up":
-		m.moveNavigation(-1)
-	case "ctrl+d":
-		m.moveNavigation(max(1, rows/2))
-	case "ctrl+u":
-		m.moveNavigation(-max(1, rows/2))
-	case "ctrl+f", "pgdown":
-		m.moveNavigation(rows)
-	case "ctrl+b", "pgup":
-		m.moveNavigation(-rows)
-	case "G", "end":
+	case keyEnd.matches(key):
 		m.jumpNavigation(true)
-	case "home":
+	case keyHome.matches(key):
 		m.jumpNavigation(false)
 	default:
-		return false
+		delta := scrollDelta(key, rows)
+		if delta == 0 {
+			return false
+		}
+		m.moveNavigation(delta)
 	}
 	return true
 }
@@ -94,4 +86,33 @@ func (m *Model) jumpNavigation(last bool) {
 			m.logs.offset = m.maxLogOffset()
 		}
 	}
+}
+
+func scrollDelta(key string, rows int) int {
+	switch {
+	case keyDown.matches(key):
+		return 1
+	case keyUp.matches(key):
+		return -1
+	case keyHalfDown.matches(key):
+		return max(1, rows/2)
+	case keyHalfUp.matches(key):
+		return -max(1, rows/2)
+	case keyPageDown.matches(key):
+		return rows
+	case keyPageUp.matches(key):
+		return -rows
+	}
+	return 0
+}
+
+// scrollPosition handles a bounded list or document whose offset grows downwards.
+func scrollPosition(key string, position, rows, limit int) int {
+	switch {
+	case keyHome.matches(key), keyTop.matches(key):
+		return 0
+	case keyEnd.matches(key):
+		return limit
+	}
+	return max(0, min(limit, position+scrollDelta(key, rows)))
 }

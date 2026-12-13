@@ -48,14 +48,14 @@ func (m *Model) startSearch() tea.Cmd {
 
 func (m *Model) updateSearch(msg tea.Msg) tea.Cmd {
 	if key, ok := msg.(tea.KeyPressMsg); ok {
-		switch key.String() {
-		case "enter":
+		switch {
+		case keyApply.matches(key.String()):
 			m.search = nil
 			if m.page == Logs {
 				return m.refreshArchiveSearch()
 			}
 			return nil
-		case "esc":
+		case keyCancel.matches(key.String()):
 			options := session.LogSearchOptions{Skip: m.search.skip, Before: m.search.before}
 			count := m.search.count
 			if options.Before == 0 {
@@ -76,7 +76,7 @@ func (m *Model) updateSearch(msg tea.Msg) tea.Cmd {
 				return nil
 			}
 			return nil
-		case "ctrl+u":
+		case keyClear.matches(key.String()):
 			m.search.input.SetValue("")
 		}
 	}

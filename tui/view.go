@@ -84,51 +84,10 @@ func (m *Model) View() tea.View {
 	if m.busy && m.downloads != nil {
 		notice = " " + m.downloadView(w-2)
 	}
-	footer := " c connect  r restart  s stop  y QR  i details  ? help  q quit"
-	if m.form != nil {
-		footer = " Tab next field   Ctrl+S submit   Esc cancel"
-		if m.form.pathField() {
-			footer = " ↑/↓ choose  Tab complete  Enter next  Esc cancel"
-		}
-		if m.form.geoSourceField() {
-			footer = " ↑/↓ field   ←/→ choose   Enter download   ? help   Esc back"
-		}
-		if m.form.subscriptionModeField() {
-			footer = " h/l or ←/→ configuration   Ctrl+S import   Esc cancel"
-		}
-		if m.form.subscriptionURLField() {
-			footer = " Ctrl+R show/hide URL   Tab next   Ctrl+S import   Esc cancel"
-		}
-	} else if m.page == Profiles {
-		footer = " ↑/↓  Enter select  c connect  a add  u subscribe  e edit  d del  / search  ? help"
-	} else if m.page == Logs {
-		footer = " j/k scroll  gg/G ends  / search  Esc clear  Ctrl+d/u half page  ? help  q quit"
-	} else if m.page == Tools {
-		footer = " g update Geo   u Xray update   ? help   q quit"
-	} else if m.page == Settings {
-		footer = " e edit   v Xray version   ? help   q quit"
-	}
 	if m.search != nil {
 		notice = " " + m.search.input.View()
-		footer = " Enter apply search   Ctrl+U clear   Esc cancel"
 	}
-	if m.updates.open {
-		footer = " ←/→ channel   r check   ? help   Esc back"
-		if len(m.updates.releases) > 0 {
-			footer = " ↑/↓ version   ←/→ channel   r check   Enter install   ? help   Esc back"
-		}
-		if m.updates.checking() {
-			footer = " ←/→ channel   ? help   Esc cancel"
-		}
-	}
-	if m.busy && m.busyLabel != "" {
-		footer = " Esc cancel current operation   Ctrl+C stop and quit"
-	}
-	// On narrow terminals, keep the footer to a single discoverable action.
-	// Context-specific shortcuts remain available from the help view.
-	if w < 82 {
-		footer = " ? help"
-	}
+	footer := m.footer(w)
 	return m.screen(
 		fit(
 			header+"\n\n"+nav+"\n\n"+content+"\n"+notice+"\n"+faint.Render(clip(footer, w))+"\n",

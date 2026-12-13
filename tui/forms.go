@@ -105,11 +105,11 @@ func (m *Model) openSettings() tea.Cmd {
 func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 	f := m.form
 	if key, ok := message.(tea.KeyPressMsg); ok {
-		if key.String() == "?" && f.geoSourceField() {
+		if keyHelp.matches(key.String()) && f.geoSourceField() {
 			m.showHelp = true
 			return nil
 		}
-		if key.String() == "esc" {
+		if keyCancel.matches(key.String()) {
 			if m.busy {
 				if m.cancelWork != nil {
 					m.cancelWork()
@@ -126,7 +126,7 @@ func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 		if m.busy {
 			return nil
 		}
-		if f.subscriptionURLField() && key.String() == "ctrl+r" {
+		if f.subscriptionURLField() && keyReveal.matches(key.String()) {
 			f.toggleSubscriptionURL()
 			return nil
 		}
@@ -135,29 +135,29 @@ func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 		}
 		if f.geoSourceField() {
 			index, choices := f.geoChoice(f.focus)
-			switch key.String() {
-			case "down", "j":
+			switch {
+			case keyDown.matches(key.String()):
 				f.focus = 1
 				return nil
-			case "up", "k":
+			case keyUp.matches(key.String()):
 				f.focus = 0
 				return nil
-			case "enter":
+			case keyDownload.matches(key.String()):
 				return m.submitForm()
-			case "right", "l":
+			case keyRight.matches(key.String()):
 				*index = (*index + 1) % len(choices)
 				return nil
-			case "left", "h":
+			case keyLeft.matches(key.String()):
 				*index = (*index + len(choices) - 1) % len(choices)
 				return nil
 			}
 		}
 		if f.subscriptionModeField() {
-			switch key.String() {
-			case "right", "down", "l", "j":
+			switch {
+			case keyRight.matches(key.String()), keyDown.matches(key.String()):
 				f.setSubscriptionMode((f.subscriptionMode+1)%len(subscriptionModes), m.width)
 				return nil
-			case "left", "up", "h", "k":
+			case keyLeft.matches(key.String()), keyUp.matches(key.String()):
 				f.setSubscriptionMode(
 					(f.subscriptionMode+len(subscriptionModes)-1)%len(subscriptionModes),
 					m.width,
@@ -165,20 +165,20 @@ func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 				return nil
 			}
 		}
-		switch key.String() {
-		case "ctrl+s":
+		switch {
+		case keySubmit.matches(key.String()):
 			return m.submitForm()
-		case "enter":
+		case keySelect.matches(key.String()):
 			if f.focus == len(f.inputs)-1 {
 				return m.submitForm()
 			}
 			fallthrough
-		case "tab":
+		case keyNextField.matches(key.String()):
 			m.clearPathCompletion()
 			f.inputs[f.focus].Blur()
 			f.focus = (f.focus + 1) % len(f.inputs)
 			return tea.Batch(f.inputs[f.focus].Focus(), m.requestPathCompletion())
-		case "shift+tab":
+		case keyPrevField.matches(key.String()):
 			m.clearPathCompletion()
 			f.inputs[f.focus].Blur()
 			f.focus = (f.focus + len(f.inputs) - 1) % len(f.inputs)

@@ -119,12 +119,12 @@ func loadQR(ctx context.Context, p settings.Profile) (*qrModal, error) {
 
 func (m *Model) qrKey(key string) {
 	m.pendingG = false
-	switch key {
-	case "esc", "q", "y":
+	switch {
+	case keyBack.matches(key), keyQR.matches(key):
 		m.qr = nil
-	case "h", "k", "left", "up":
+	case keyLeft.matches(key), keyUp.matches(key):
 		m.qr.index = (m.qr.index + len(m.qr.items) - 1) % len(m.qr.items)
-	case "l", "j", "right", "down":
+	case keyRight.matches(key), keyDown.matches(key):
 		m.qr.index = (m.qr.index + 1) % len(m.qr.items)
 	}
 }

@@ -39,3 +39,22 @@ func TestUpdaterHelpPreservesSelectionAndOperation(t *testing.T) {
 		}
 	}
 }
+
+func TestTextFieldHelpPreservesQuestionMarks(t *testing.T) {
+	m := newTestModel(t)
+	m.page = Profiles
+	press(m, 'u')
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	press(m, '?')
+	if m.showHelp || m.form.inputs[1].Value() != "?" {
+		t.Fatal("URL question mark opened help")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
+	if !m.showHelp || !strings.Contains(ansi.Strip(m.View().Content), keyReveal.hint()) {
+		t.Fatal("missing subscription field help")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.showHelp || m.form.inputs[1].Value() != "?" {
+		t.Fatal("help changed URL input")
+	}
+}

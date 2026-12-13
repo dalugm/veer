@@ -7,7 +7,7 @@ import (
 )
 
 func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.String() == "ctrl+c" {
+	if keyExit.matches(msg.String()) {
 		return m.quit()
 	}
 	if m.auth != nil {
@@ -18,10 +18,15 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if m.showHelp {
-		switch msg.String() {
-		case "esc", "q", "?":
+		if keyBack.matches(msg.String()) || keyHelp.matches(msg.String()) ||
+			keyFieldHelp.matches(msg.String()) {
 			m.showHelp = false
 		}
+		return nil
+	}
+	if m.qr == nil &&
+		(keyFieldHelp.matches(msg.String()) || m.confirmation != "" && keyHelp.matches(msg.String())) {
+		m.pendingG, m.showHelp = false, true
 		return nil
 	}
 	if m.search != nil {
@@ -33,8 +38,8 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	if m.confirmation != "" {
 		m.pendingG = false
-		switch msg.String() {
-		case "y", "enter":
+		switch {
+		case keyConfirm.matches(msg.String()):
 			choice := m.confirmation
 			m.confirmation = ""
 			switch choice {
@@ -49,7 +54,7 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 			case "restart-update":
 				return m.restart()
 			}
-		case "n", "esc":
+		case keyDecline.matches(msg.String()):
 			m.confirmation = ""
 		}
 		return nil
@@ -58,10 +63,10 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 		m.pendingG = false
 		return m.updateForm(msg)
 	}
-	switch msg.String() {
-	case "1", "2", "3", "4", "5":
+	switch {
+	case keyTab.matches(msg.String()):
 		return m.switchTab(Page(msg.String()[0] - '1'))
-	case "?":
+	case keyHelp.matches(msg.String()):
 		m.pendingG, m.showHelp = false, true
 		return nil
 	}
@@ -71,7 +76,7 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	if m.busy {
 		m.pendingG = false
-		if msg.String() == "esc" && m.cancelWork != nil {
+		if keyCancel.matches(msg.String()) && m.cancelWork != nil {
 			m.cancelWork()
 			m.notice = "Cancelling…"
 		}
@@ -86,20 +91,20 @@ func (m *Model) pageKey(key string) tea.Cmd {
 	}
 	previousPage := m.page
 	if m.navigate(key) {
-		if m.page == Tools && previousPage != Tools {
-			return m.loadGeoInfo()
+		if m.page != previousPage {
+			return m.switchTab(m.page)
 		}
 		return nil
 	}
-	switch key {
-	case "i":
+	switch {
+	case keyDetails.matches(key):
 		if m.page == Overview || m.page == Profiles {
 			m.showDetails = true
 			m.detailOffset = 0
 		}
-	case "/":
+	case keySearch.matches(key):
 		return m.startSearch()
-	case "esc":
+	case keyCancel.matches(key):
 		switch m.page {
 		case Profiles:
 			m.profileFilter = ""
@@ -108,17 +113,17 @@ func (m *Model) pageKey(key string) tea.Cmd {
 			m.logs.filter, m.logs.offset = "", 0
 			m.logs.archive.clear()
 		}
-	case "y":
+	case keyQR.matches(key):
 		return m.openQR()
-	case "q":
+	case keyQuit.matches(key):
 		if m.running() {
 			m.confirmation = "quit"
 			return nil
 		}
 		return m.quit()
-	case "a":
+	case keyAdd.matches(key):
 		m.openImport()
-	case "e":
+	case keyEdit.matches(key):
 		switch m.page {
 		case Settings:
 			return m.openSettings()
@@ -130,33 +135,26 @@ func (m *Model) pageKey(key string) tea.Cmd {
 				return m.openEdit()
 			}
 		}
-	case "c":
+	case keyConnect.matches(key):
 		return m.connect()
-	case "s":
+	case keyStop.matches(key):
 		return m.stop()
-	case "r":
-		if m.page == Overview {
-			return m.restart()
-		}
-		if m.page == Profiles {
-			return m.refreshSubscription()
-		}
-	case "v":
+	case m.page == Overview && keyRestart.matches(key):
+		return m.restart()
+	case m.page == Profiles && keyRefresh.matches(key):
+		return m.refreshSubscription()
+	case keyVersion.matches(key):
 		return m.probeVersion(true)
-	case "g":
+	case keyGeo.matches(key):
 		if m.page == Tools {
 			return m.openGeo()
 		}
-	case "u":
-		if m.page == Profiles {
-			m.openSubscription(settings.Subscription{})
-			return nil
-		}
-		if m.page == Tools {
-			m.updates.open = true
-			m.notice, m.bad = "", false
-		}
-	case "enter":
+	case m.page == Profiles && keySubscribe.matches(key):
+		m.openSubscription(settings.Subscription{})
+	case m.page == Tools && keyUpdate.matches(key):
+		m.updates.open = true
+		m.notice, m.bad = "", false
+	case keySelect.matches(key):
 		if m.page == Profiles {
 			return m.selectProfile()
 		}
@@ -166,7 +164,7 @@ func (m *Model) pageKey(key string) tea.Cmd {
 		if m.page == Overview {
 			return m.connect()
 		}
-	case "d", "delete":
+	case keyRemove.matches(key):
 		if m.page == Profiles && m.hasFocusedProfile() {
 			if m.running() {
 				m.bad = true
