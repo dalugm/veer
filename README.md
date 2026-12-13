@@ -338,7 +338,13 @@ request it. Starting Veer, opening the updater, changing channels or
 changing the Xray path does not check for updates.  In **Tools**,
 press **u** to open the core updater, **r** to check, and **j/k** or
 **↑/↓** to select a version. Only compatible versions newer than the
-installed core are listed, newest first. Press **Enter** to review and
+installed core are listed, newest first. Wide terminals preview the selected
+version's release notes alongside the list. Press **i** to read them at full
+width, scroll with **j/k** or **Page Up/Down**, and press
+**Esc** to return. Notes come from the same GitHub response as the version
+list. Viewing them makes no additional requests.
+
+Press **Enter** on the version list to review and
 confirm downloading and replacing the configured Xray executable with
 the selected version. **Esc** cancels an active check or download and returns
 to Tools when the updater is idle. Press **?** for updater controls, including while downloading.

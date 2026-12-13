@@ -65,6 +65,7 @@ type asset struct {
 }
 
 type githubRelease struct {
+	Body       string  `json:"body"`
 	Tag        string  `json:"tag_name"`
 	Draft      bool    `json:"draft"`
 	Prerelease bool    `json:"prerelease"`
@@ -74,6 +75,7 @@ type githubRelease struct {
 // Release describes a newer compatible release returned by Check.
 // Private download metadata prevents UI text from choosing arbitrary URLs.
 type Release struct {
+	Notes      string
 	Version    string
 	Prerelease bool
 	tag        string
@@ -167,6 +169,7 @@ func (c *Client) Check(ctx context.Context, current string, channel Channel) ([]
 			result,
 			Release{
 				Version:    v,
+				Notes:      r.Body,
 				Prerelease: r.Prerelease || semver.Prerelease(v) != "",
 				tag:        r.Tag,
 				binary:     binary,

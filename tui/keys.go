@@ -188,7 +188,7 @@ func (m *Model) pageKey(key string) tea.Cmd {
 
 func (m *Model) switchTab(page Page) tea.Cmd {
 	m.pendingG = false
-	m.updates.open = false
+	m.updates.open, m.updates.notesOpen, m.updates.notesOffset = false, false, 0
 	m.page = page
 	if page == Profiles {
 		return m.loadProfileModes()

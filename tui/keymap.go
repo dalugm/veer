@@ -74,6 +74,7 @@ var (
 	keyUpdate     = bind("u", "u", "Xray update")
 	keyVersion    = bind("v", "v", "Xray version")
 	keyCheck      = bind("r", "r", "check")
+	keyNotes      = bind("i", "i", "notes")
 	keyInstall    = bind("enter u", "Enter", "install")
 	keyRestore    = bind("b", "b", "restore")
 	keySubmit     = bind("ctrl+s", "Ctrl+S", "submit")
@@ -119,12 +120,15 @@ func (m *Model) footer(width int) string {
 		}
 	}
 	if m.updates.open {
+		if m.updates.notesOpen {
+			return " ↑/↓ scroll   PgUp/PgDn page   " + hints(keyHelp, keyBack)
+		}
 		if m.updates.checking() {
 			return " ←/→ channel   " + hints(keyHelp, keyCancel)
 		}
 		main := " ←/→ channel   " + keyCheck.hint()
 		if m.updates.selected() != nil {
-			main = " ↑/↓ version  " + main + "   " + keyInstall.hint()
+			main = " ↑/↓ version  " + main + "   " + hints(keyNotes, keyInstall)
 		}
 		return main + "   " + hints(keyHelp, keyBack)
 	}

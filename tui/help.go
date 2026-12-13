@@ -43,6 +43,7 @@ func (m *Model) helpView(w, h int) string {
 			"↑/↓ or j/k   Choose a version",
 			"←/→ or h/l   Stable / Preview channel",
 			keyCheck.Help().Key + "            Check releases",
+			keyNotes.Help().Key + "            Read release notes · Esc back",
 			hints(keyHome, keyEnd) + " · PgUp/PgDn page",
 			"Ctrl+d/u     Half page · Ctrl+f/b full page",
 			keyInstall.Help().Key + "        Confirm download and install",

@@ -34,6 +34,8 @@ const (
 )
 
 type appUpdate struct {
+	notesOpen      bool
+	notesOffset    int
 	client         releaseUpdater
 	status, binary string
 	releases       []update.Release
@@ -96,6 +98,7 @@ func (u *appUpdate) cancelCheck() {
 func (u *appUpdate) reset() {
 	u.cancelCheck()
 	u.releases, u.cursor = nil, 0
+	u.notesOpen, u.notesOffset = false, 0
 	u.status, u.binary, u.activation = "", "", noInstall
 }
 
@@ -146,6 +149,7 @@ func (m *Model) updateChecked(msg updateCheckedMsg) {
 func (u *appUpdate) checked(msg updateCheckedMsg) {
 	u.cancelCheck()
 	u.releases, u.cursor = msg.releases, 0
+	u.notesOpen, u.notesOffset = false, 0
 	if msg.err != nil {
 		u.releases = nil
 	}
@@ -226,14 +230,22 @@ func (m *Model) channelSaved(msg channelSavedMsg) tea.Cmd {
 
 func (m *Model) updateKey(key string) tea.Cmd {
 	if m.busy && m.updates.pendingChannel == "" {
-		if key == "esc" && m.cancelWork != nil {
+		if keyCancel.matches(key) && m.cancelWork != nil {
 			m.cancelWork()
 			m.notice = "Cancelling…"
 		}
 		return nil
 	}
-	switch key {
-	case "esc", "q":
+	if m.updates.notesOpen {
+		if keyBack.matches(key) || keyNotes.matches(key) {
+			m.updates.notesOpen, m.updates.notesOffset = false, 0
+		} else {
+			m.scrollNotes(key)
+		}
+		return nil
+	}
+	switch {
+	case keyBack.matches(key):
 		m.updates.checkAfterSave = false
 		if m.updates.checking() {
 			m.updates.cancelCheck()
@@ -241,41 +253,36 @@ func (m *Model) updateKey(key string) tea.Cmd {
 			return nil
 		}
 		m.updates.open = false
-	case "r":
+	case keyCheck.matches(key):
 		if m.updates.pendingChannel != "" {
 			m.updates.checkAfterSave = true
 		} else if !m.updates.checking() {
 			return m.checkUpdate()
 		}
-	case "b":
+	case keyRestore.matches(key):
 		if !m.busy && m.availableBackup() != "" {
 			m.confirmation = "restore-update"
 		}
-	case "h", "left":
+	case keyLeft.matches(key):
 		return m.chooseChannel("stable")
-	case "l", "right":
+	case keyRight.matches(key):
 		return m.chooseChannel("preview")
-	case "j", "down":
-		m.updates.move(1)
-	case "k", "up":
-		m.updates.move(-1)
-	case "home":
-		m.updates.move(-len(m.updates.releases))
-	case "end":
-		m.updates.move(len(m.updates.releases))
-	case "ctrl+d":
-		m.updates.move(max(1, (m.height-17)/2))
-	case "ctrl+u":
-		m.updates.move(-max(1, (m.height-17)/2))
-	case "pgdown", "ctrl+f":
-		m.updates.move(max(1, m.height-17))
-	case "pgup", "ctrl+b":
-		m.updates.move(-max(1, m.height-17))
-	case "enter", "u":
+	case keyNotes.matches(key):
+		if m.updates.selected() != nil {
+			m.updates.notesOpen, m.updates.notesOffset = true, 0
+		}
+	case keyInstall.matches(key):
 		if m.updates.checking() || m.updates.selected() == nil {
 			return nil
 		}
 		m.confirmation = "update"
+	default:
+		if m.updates.selected() != nil {
+			l := m.releaseLayout(m.width-2, m.height-8)
+			m.updates.focus(
+				scrollPosition(key, m.updates.cursor, l.rows, len(m.updates.releases)-1),
+			)
+		}
 	}
 	return nil
 }
@@ -390,9 +397,8 @@ func (u *appUpdate) selected() *update.Release {
 	return &u.releases[u.cursor]
 }
 
-func (u *appUpdate) move(delta int) {
-	if len(u.releases) == 0 {
-		return
+func (u *appUpdate) focus(index int) {
+	if index >= 0 && index < len(u.releases) && index != u.cursor {
+		u.cursor, u.notesOffset = index, 0
 	}
-	u.cursor = max(0, min(len(u.releases)-1, u.cursor+delta))
 }
