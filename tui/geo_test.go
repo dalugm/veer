@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/dalugm/veer/engine"
 	"github.com/dalugm/veer/geofile"
+	"github.com/dalugm/veer/profile"
 	"github.com/dalugm/veer/settings"
 )
 
@@ -31,7 +32,7 @@ func TestConnectionsUseSharedGeoDirectory(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.config.AddProfile("Local", config); err != nil {
+	if err := profile.AddLocal(&m.config, "Local", config); err != nil {
 		t.Fatal(err)
 	}
 	result := m.connect()().(prepareMsg)
@@ -52,7 +53,7 @@ func TestMissingDefaultGeoPointsToDownload(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.config.AddProfile("Node", config); err != nil {
+	if err := profile.AddLocal(&m.config, "Node", config); err != nil {
 		t.Fatal(err)
 	}
 	m.config.Profiles[0].SubscriptionID = "source"
@@ -93,7 +94,7 @@ func TestConnectUsesInstalledGeoInPlace(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.config.AddProfile("Node", config); err != nil {
+	if err := profile.AddLocal(&m.config, "Node", config); err != nil {
 		t.Fatal(err)
 	}
 	m.config.Profiles[0].SubscriptionID = "source"
@@ -146,7 +147,7 @@ func TestNativeXrayUsesSharedGeoAfterRuntimeRelocation(t *testing.T) {
 	if err := os.WriteFile(config, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.config.AddProfile("Default", config); err != nil {
+	if err := profile.AddLocal(&m.config, "Default", config); err != nil {
 		t.Fatal(err)
 	}
 	prepared := m.connect()().(prepareMsg)

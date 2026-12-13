@@ -11,6 +11,7 @@ import (
 	"github.com/dalugm/veer/download"
 	"github.com/dalugm/veer/engine"
 	"github.com/dalugm/veer/geofile"
+	"github.com/dalugm/veer/profile"
 	"github.com/dalugm/veer/settings"
 )
 
@@ -241,7 +242,6 @@ func (m *Model) submitForm() tea.Cmd {
 		report = m.startDownload("Geo")
 	}
 	c := m.config
-	c.Profiles = append([]settings.Profile(nil), c.Profiles...)
 	path := m.path
 	cursor := m.cursor
 	kind := f.kind
@@ -253,31 +253,13 @@ func (m *Model) submitForm() tea.Cmd {
 		}
 		switch kind {
 		case "import":
-			if err := c.AddProfile(values[0], cleanPath(values[1])); err != nil {
+			if err := profile.AddLocal(&c, values[0], cleanPath(values[1])); err != nil {
 				return actionMsg{err: err}
 			}
 		case "edit":
-			if values[0] == "" {
-				return actionMsg{err: fmt.Errorf("enter a profile name")}
-			}
-			path := cleanPath(values[1])
-			if path == "" {
-				return actionMsg{err: fmt.Errorf("enter an Xray config path")}
-			}
-			path, err := filepath.Abs(path)
-			if err != nil {
+			if err := profile.EditLocal(&c, cursor, values[0], cleanPath(values[1])); err != nil {
 				return actionMsg{err: err}
 			}
-			if _, err := engine.Inspect(path); err != nil {
-				return actionMsg{err: err}
-			}
-			for i, profile := range c.Profiles {
-				if i != cursor && profile.Path == path {
-					return actionMsg{err: fmt.Errorf("this config is already in Profiles")}
-				}
-			}
-			c.Profiles[cursor].Name = values[0]
-			c.Profiles[cursor].Path = path
 		case "settings":
 			if values[0] == "" {
 				return actionMsg{err: fmt.Errorf("enter an Xray executable")}

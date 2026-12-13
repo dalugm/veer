@@ -2,6 +2,7 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/dalugm/veer/profile"
 	"github.com/dalugm/veer/settings"
 )
 
@@ -25,19 +26,13 @@ func (m *Model) removeProfile() tea.Cmd {
 		return nil
 	}
 	c := m.config
-	c.Profiles = append([]settings.Profile(nil), c.Profiles...)
 	notice := "Profile removed. Original config file retained."
-	if source := c.Profiles[m.cursor].SubscriptionID; source != "" {
-		c = withoutSubscription(c, source)
+	if c.Profiles[m.cursor].SubscriptionID != "" {
 		notice = "Subscription removed. Generated config files retained."
-	} else {
-		c.Profiles = append(c.Profiles[:m.cursor], c.Profiles[m.cursor+1:]...)
 	}
-	if _, ok := c.Active(); !ok {
-		c.Selected = ""
-		if len(c.Profiles) > 0 {
-			c.Selected = c.Profiles[0].ID
-		}
+	if err := profile.Remove(&c, m.cursor); err != nil {
+		m.bad, m.notice = true, err.Error()
+		return nil
 	}
 	m.cursor = max(0, min(m.cursor, len(c.Profiles)-1))
 	m.begin("Removing profile…")

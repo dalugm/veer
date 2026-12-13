@@ -2,8 +2,6 @@
 package settings
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,8 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/dalugm/veer/engine"
 )
 
 // Profile names an existing native configuration without copying it.
@@ -157,36 +153,6 @@ func ExpandPath(path string) string {
 		}
 	}
 	return path
-}
-
-// AddProfile adds a named absolute configuration path and rejects duplicates.
-func (c *Config) AddProfile(name, path string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return errors.New("enter a profile name")
-	}
-	path, err := filepath.Abs(ExpandPath(path))
-	if err != nil {
-		return err
-	}
-	if _, err = engine.Inspect(path); err != nil {
-		return err
-	}
-	for _, p := range c.Profiles {
-		if p.Path == path {
-			return errors.New("this config is already in Profiles")
-		}
-	}
-	var id [12]byte
-	if _, err = rand.Read(id[:]); err != nil {
-		return err
-	}
-	p := Profile{ID: hex.EncodeToString(id[:]), Name: name, Engine: "xray", Path: path}
-	c.Profiles = append(c.Profiles, p)
-	if c.Selected == "" {
-		c.Selected = p.ID
-	}
-	return nil
 }
 
 // Active looks up the currently selected profile.

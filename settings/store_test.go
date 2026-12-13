@@ -63,33 +63,6 @@ func TestMalformedStoreIsNotSilentlyReset(t *testing.T) {
 	}
 }
 
-func TestImportRetainsAbsolutePathAndRejectsDuplicates(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	if err := os.WriteFile(
-		"config.json",
-		[]byte(
-			`{"inbounds":[{"protocol":"socks","port":1080}],"outbounds":[{"protocol":"freedom"}]}`,
-		),
-		0o600,
-	); err != nil {
-		t.Fatal(err)
-	}
-	c := Defaults()
-	if err := c.AddProfile("Home", "config.json"); err != nil {
-		t.Fatal(err)
-	}
-	if c.Profiles[0].Path != filepath.Join(dir, "config.json") || c.Selected == "" {
-		t.Fatalf("bad profile: %#v", c)
-	}
-	if err := c.AddProfile("Again", "config.json"); err == nil {
-		t.Fatal("duplicate should fail")
-	}
-	if err := c.AddProfile("", "config.json"); err == nil {
-		t.Fatal("empty name should fail")
-	}
-}
-
 func TestConfigDirectoryOverride(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("VEER_CONFIG_DIR", dir)

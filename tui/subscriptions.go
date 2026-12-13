@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -171,16 +170,4 @@ func (m *Model) syncSubscription(source settings.Subscription, closeForm bool) t
 			info:      inspectSelected(next),
 		}
 	})
-}
-
-func withoutSubscription(c settings.Config, id string) settings.Config {
-	c.Subscriptions = slices.DeleteFunc(
-		slices.Clone(c.Subscriptions),
-		func(s settings.Subscription) bool { return s.ID == id },
-	)
-	c.Profiles = slices.DeleteFunc(
-		slices.Clone(c.Profiles),
-		func(p settings.Profile) bool { return p.SubscriptionID == id },
-	)
-	return c
 }
