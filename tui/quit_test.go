@@ -57,6 +57,18 @@ func TestQuitKeepsPollingUntilCleanupCompletes(t *testing.T) {
 	}
 }
 
+func TestQuitWaitsForItsOwnStopResult(t *testing.T) {
+	m, _ := restartModel(t)
+	disconnect := m.stop()
+	quit := m.quit()
+	if _, cmd := m.Update(disconnect()); cmd != nil || !m.quitting {
+		t.Fatal("a queued disconnect completed the quit request")
+	}
+	if _, cmd := m.Update(quit()); cmd == nil {
+		t.Fatal("quit did not complete after the shutdown result")
+	}
+}
+
 func TestQuitAllowsStoppedFailureWithoutPendingCleanup(t *testing.T) {
 	m, b := restartModel(t)
 	b.state, b.stopErr = session.Failed, errors.New("core already exited")

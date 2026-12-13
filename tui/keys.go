@@ -133,7 +133,7 @@ func (m *Model) pageKey(key string) tea.Cmd {
 	case "c":
 		return m.connect()
 	case "s":
-		return m.stop(false)
+		return m.stop()
 	case "r":
 		if m.page == Overview {
 			return m.restart()

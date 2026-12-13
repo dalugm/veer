@@ -1,12 +1,10 @@
 package tui
 
 import (
-	"errors"
 	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/dalugm/veer/session"
 	"github.com/dalugm/veer/settings"
 )
 
@@ -18,22 +16,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshSnapshot()
 			return m, tick()
 		}
-		if result, ok := message.(sessionMsg); ok && result.quit {
-			s := m.backend.Snapshot()
-			if !s.CleanupPending && (s.State == session.Stopped || s.State == session.Failed) {
-				return m, tea.Quit
-			}
-			m.quitting = false
-			m.workers.resume()
-			m.form, m.qr, m.search = nil, nil, nil
-			m.showHelp, m.showDetails, m.updates.open = false, false, false
-			m.confirmation = ""
-			result.quit = false
-			if result.err == nil {
-				result.err = errors.New("session cleanup is incomplete")
-			}
-			m.sessionResult(result)
-			m.notice = "Cannot quit: " + result.err.Error() + ". Press s to retry cleanup."
+		if result, ok := message.(quitMsg); ok {
+			return m, m.quitResult(result)
 		}
 		return m, nil
 	}
@@ -41,70 +25,28 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := message.(type) {
 	case archiveSearchMsg:
 		m.archiveSearchResult(msg)
-		return m, nil
 	case updateCheckedMsg:
 		m.updateChecked(msg)
-		return m, nil
 	case channelSavedMsg:
 		return m, m.channelSaved(msg)
 	case updateInstalledMsg:
 		m.updateInstalled(msg)
-		return m, nil
 	case restartStoppedMsg:
-		cancelled := msg.ctx.Err() != nil
-		// Windows prompts for elevation as the new helper launches.
-		needsUAC := m.auth != nil && m.auth.windows
-		if m.cancelWork != nil {
-			m.cancelWork()
-		}
-		_ = m.sessionResult(sessionMsg{err: msg.err})
-		if msg.err != nil {
-			return m, nil
-		}
-		if cancelled {
-			m.notice = "Restart cancelled. Connection stopped."
-			return m, nil
-		}
-		if needsUAC {
-			return m, m.beginAuthorization(msg.options, false)
-		}
-		return m, m.runStart(msg.options)
+		return m, m.restartStopped(msg)
 	case geoInfoMsg:
 		if msg.seq == m.geoSeq {
 			m.geoFiles = msg.files
 		}
-		return m, nil
 	case pathQueryMsg:
 		return m, m.readPath(msg)
 	case pathResultMsg:
 		return m, m.pathResult(msg)
 	case qrMsg:
-		m.busy = false
-		m.cancelWork = nil
-		m.bad = msg.err != nil
-		if msg.err != nil {
-			m.notice = msg.err.Error()
-		} else {
-			m.qr = msg.modal
-			m.notice = ""
-		}
-		return m, nil
+		m.qrResult(msg)
 	case engineVersionMsg:
 		m.versionResult(msg)
-		return m, nil
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		if m.auth != nil {
-			m.auth.input.SetWidth(max(8, min(32, msg.Width-22)))
-		}
-		if m.search != nil {
-			m.search.input.SetWidth(max(12, msg.Width-8))
-		}
-		if m.form != nil {
-			m.form.resize(msg.Width)
-		}
-		return m, nil
+		m.resize(msg.Width, msg.Height)
 	case tickMsg:
 		m.phase++
 		m.refreshSnapshot()
@@ -113,7 +55,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case actionMsg:
 		return m, m.actionResult(msg)
 	case sessionMsg:
-		return m, m.sessionResult(msg)
+		m.sessionResult(msg)
 	case prepareMsg:
 		return m, m.prepared(msg)
 	case authorizationMsg:
@@ -180,41 +122,4 @@ func (m *Model) actionResult(msg actionMsg) tea.Cmd {
 		refresh = tea.Batch(refresh, m.loadGeoInfo())
 	}
 	return refresh
-}
-
-func (m *Model) sessionResult(msg sessionMsg) tea.Cmd {
-	m.auth = nil
-	m.busy = false
-	m.cancelWork = nil
-	m.refreshSnapshot()
-	m.observeTraffic(time.Now())
-	if msg.started && msg.err == nil && m.snapshot.State == session.Running {
-		details := m.selectedDetails()
-		details.version = msg.version
-		m.activeConnection = &details
-		m.updates.started(msg.version, m.installedVersion())
-	}
-	m.bad = msg.err != nil
-	if msg.err != nil {
-		m.notice = msg.err.Error()
-	} else if m.snapshot.State == session.Running {
-		m.notice = "Connected. Open Logs to inspect engine output."
-	} else {
-		m.notice = "Disconnected."
-	}
-	if msg.quit {
-		return tea.Quit
-	}
-	return nil
-}
-
-// Clear the running details on both an explicit stop and an unexpected exit.
-func (m *Model) refreshSnapshot() {
-	m.snapshot = m.backend.Snapshot()
-	m.logs.observe(m.snapshot, m.logWidth(), m.logHeight())
-	if m.snapshot.State != session.Stopped && m.snapshot.State != session.Failed {
-		return
-	}
-	m.activeConnection = nil
-	m.updates.stopped()
 }

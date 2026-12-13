@@ -130,7 +130,7 @@ func TestUpdatePromptsAndKeepsRunningVersionUntilRestart(t *testing.T) {
 		if !strings.Contains(m.updateView(100, 20), "Active.") {
 			t.Fatal("update status did not reflect successful restart")
 		}
-		runCommands(m, m.stop(false))
+		runCommands(m, m.stop())
 		if !strings.Contains(m.updateView(100, 20), "Check for releases") {
 			t.Fatal("active update notice remained after disconnect")
 		}

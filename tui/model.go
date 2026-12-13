@@ -30,32 +30,36 @@ var pageNames = []string{"Overview", "Profiles", "Logs", "Tools", "Settings"}
 
 // Model owns terminal navigation, forms and asynchronous session updates.
 type Model struct {
-	geoDir                string
-	subscriptions         profile.Client
-	updates               appUpdate
-	coreVersionSeq        uint64
-	geoSeq                uint64
-	geoFiles              []geofile.FileInfo
-	pathReading           bool
-	pathCancel            context.CancelFunc
-	readPaths             func(context.Context, string, bool) ([]string, error)
-	workers               jobs
-	ctx                   context.Context
-	path                  string
-	config                settings.Config
-	backend               privilege.Backend
-	preflight             func(context.Context, engine.Options) (engine.Info, error)
-	snapshot              session.Snapshot
+	ctx     context.Context
+	path    string
+	config  settings.Config
+	workers jobs
+
+	backend            privilege.Backend
+	preflight          func(context.Context, engine.Options) (engine.Info, error)
+	checkAuthorization func(context.Context) (bool, error)
+	authorize          func(context.Context, []byte) error
+	readVersion        func(context.Context, string) (string, error)
+	readPaths          func(context.Context, string, bool) ([]string, error)
+	subscriptions      profile.Client
+
+	snapshot         session.Snapshot
+	activeConnection *connectionDetails
+	info             engine.Info
+	traffic          trafficHistory
+	now              time.Time
+
+	version         string
+	coreVersionSeq  uint64
+	versionChannels map[string]update.Channel
+	updates         appUpdate
+
+	geoDir   string
+	geoSeq   uint64
+	geoFiles []geofile.FileInfo
+
 	page                  Page
 	width, height, cursor int
-	form                  *form
-	qr                    *qrModal
-	auth                  *authorization
-	checkAuthorization    func(context.Context) (bool, error)
-	authorize             func(context.Context, []byte) error
-	confirmation          string
-	notice                string
-	bad, busy, quitting   bool
 	pendingG              bool
 	showHelp              bool
 	showDetails           bool
@@ -63,17 +67,20 @@ type Model struct {
 	profileFilter         string
 	search                *listSearch
 	logs                  logState
-	busyLabel             string
-	downloads             *downloadState
-	cancelWork            context.CancelFunc
-	version               string
-	versionChannels       map[string]update.Channel
-	readVersion           func(context.Context, string) (string, error)
-	activeConnection      *connectionDetails
-	info                  engine.Info
-	phase                 int
-	traffic               trafficHistory
-	now                   time.Time
+
+	form         *form
+	qr           *qrModal
+	auth         *authorization
+	confirmation string
+	pathReading  bool
+	pathCancel   context.CancelFunc
+
+	notice              string
+	bad, busy, quitting bool
+	busyLabel           string
+	downloads           *downloadState
+	cancelWork          context.CancelFunc
+	phase               int
 }
 
 type (
@@ -87,29 +94,6 @@ type (
 		config     *settings.Config
 		closeForm  bool
 		info       engine.Info
-	}
-)
-
-type sessionMsg struct {
-	err     error
-	quit    bool
-	started bool
-	version string
-}
-
-type restartStoppedMsg struct {
-	err     error
-	ctx     context.Context
-	options engine.Options
-}
-
-type (
-	prepareMsg struct {
-		options engine.Options
-		info    engine.Info
-		restart bool
-		ctx     context.Context
-		err     error
 	}
 )
 
@@ -175,4 +159,17 @@ func inspectSelected(c settings.Config) engine.Info {
 		return info
 	}
 	return engine.Info{}
+}
+
+func (m *Model) resize(width, height int) {
+	m.width, m.height = width, height
+	if m.auth != nil {
+		m.auth.input.SetWidth(max(8, min(32, width-22)))
+	}
+	if m.search != nil {
+		m.search.input.SetWidth(max(12, width-8))
+	}
+	if m.form != nil {
+		m.form.resize(width)
+	}
 }

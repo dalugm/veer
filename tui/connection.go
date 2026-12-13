@@ -151,23 +151,27 @@ func (m *Model) startPrepared(options engine.Options, restart bool) tea.Cmd {
 			return restartStoppedMsg{err: err, ctx: ctx}
 		}
 		// Finish process shutdown and DNS rollback even if restarting is cancelled.
-		stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		return restartStoppedMsg{err: m.backend.Stop(stopCtx), ctx: ctx, options: options}
+		return restartStoppedMsg{err: m.stopBackend(), ctx: ctx, options: options}
 	})
 }
 
-func (m *Model) stop(quit bool) tea.Cmd {
+func (m *Model) stopBackend() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return m.backend.Stop(ctx)
+}
+
+func (m *Model) stop() tea.Cmd {
+	quit := m.quitting
 	m.busy = true
 	m.busyLabel = "Stopping Xray…"
 	m.notice = m.busyLabel
 	return func() tea.Msg {
 		if quit {
 			m.workers.close()
+			return quitMsg{err: m.stopBackend()}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		return sessionMsg{err: m.backend.Stop(ctx), quit: quit}
+		return sessionMsg{err: m.stopBackend()}
 	}
 }
 
@@ -182,5 +186,5 @@ func (m *Model) quit() tea.Cmd {
 	if m.cancelWork != nil {
 		m.cancelWork()
 	}
-	return m.stop(true)
+	return m.stop()
 }

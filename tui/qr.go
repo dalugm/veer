@@ -56,6 +56,18 @@ func (m *Model) openQR() tea.Cmd {
 	})
 }
 
+func (m *Model) qrResult(msg qrMsg) {
+	m.busy = false
+	m.cancelWork = nil
+	m.bad = msg.err != nil
+	if msg.err != nil {
+		m.notice = msg.err.Error()
+	} else {
+		m.qr = msg.modal
+		m.notice = ""
+	}
+}
+
 func loadQR(ctx context.Context, p settings.Profile) (*qrModal, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
