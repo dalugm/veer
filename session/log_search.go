@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"os"
+	"slices"
 	"strings"
 )
 
@@ -14,6 +16,8 @@ const LogSearchPageSize = 400
 type LogSearchOptions struct {
 	Skip   int   // Matches after the page; negative selects the first page.
 	Before int64 // Exclusive byte offset; zero captures the current end of file.
+	// Previous is an immutable page from the same append-only session.
+	Previous *LogSearchResult
 }
 
 // LogSearchResult contains a bounded page of matches from the complete archive.
@@ -23,6 +27,8 @@ type LogSearchResult struct {
 	Matches int
 	Skip    int
 	Before  int64
+	file    os.FileInfo
+	query   string
 }
 
 // SearchLogs scans only the current session's archive, with constant memory.
@@ -33,6 +39,9 @@ func SearchLogs(
 	options LogSearchOptions,
 ) (LogSearchResult, error) {
 	var result LogSearchResult
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
 	file, err := openLogFile(path)
 	if err != nil {
 		return result, err
@@ -46,19 +55,22 @@ func SearchLogs(
 	if options.Before > 0 {
 		result.Before = min(result.Before, options.Before)
 	}
-	query = strings.ToLower(strings.TrimSpace(query))
-	scan := func(visit func(string)) error {
-		if _, err := file.Seek(0, io.SeekStart); err != nil {
-			return err
-		}
-		scanner := bufio.NewScanner(io.LimitReader(file, result.Before))
+	result.query = strings.ToLower(strings.TrimSpace(query))
+	result.file = info
+	previous := options.Previous
+	if previous != nil && (previous.query != result.query || previous.file == nil ||
+		!os.SameFile(previous.file, info) || previous.Before > result.Before) {
+		previous = nil
+	}
+	scan := func(offset int64, visit func(string)) error {
+		scanner := bufio.NewScanner(io.NewSectionReader(file, offset, result.Before-offset))
 		scanner.Buffer(make([]byte, 8192), 16384)
 		for scanner.Scan() {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			line := scanner.Text()
-			if strings.Contains(strings.ToLower(line), query) {
+			if strings.Contains(strings.ToLower(line), result.query) {
 				visit(line)
 			}
 		}
@@ -67,7 +79,36 @@ func SearchLogs(
 		}
 		return scanner.Err()
 	}
-	if err := scan(func(string) { result.Matches++ }); err != nil {
+	if options.Skip == 0 {
+		var offset int64
+		if previous != nil && previous.Skip == 0 && previous.Before > 0 {
+			// Re-evaluate partial lines on the next scan.
+			var last [1]byte
+			if _, err := file.ReadAt(last[:], previous.Before-1); err == nil && last[0] == '\n' {
+				offset = previous.Before
+				result.Matches = previous.Matches
+				result.Lines = slices.Clone(previous.Lines)
+			}
+		}
+		// A ring keeps only the latest page during the single forward scan.
+		next := 0
+		err := scan(offset, func(line string) {
+			result.Matches++
+			if len(result.Lines) < LogSearchPageSize {
+				result.Lines = append(result.Lines, line)
+				return
+			}
+			result.Lines[next] = line
+			next = (next + 1) % LogSearchPageSize
+		})
+		if next != 0 {
+			result.Lines = slices.Concat(result.Lines[next:], result.Lines[:next])
+		}
+		return result, err
+	}
+	if previous != nil && previous.Before == result.Before {
+		result.Matches = previous.Matches
+	} else if err := scan(0, func(string) { result.Matches++ }); err != nil {
 		return result, err
 	}
 	skip := options.Skip
@@ -78,7 +119,7 @@ func SearchLogs(
 	end := result.Matches - result.Skip
 	start := max(0, end-LogSearchPageSize)
 	index := 0
-	err = scan(func(line string) {
+	err = scan(0, func(line string) {
 		if index >= start && index < end {
 			result.Lines = append(result.Lines, line)
 		}

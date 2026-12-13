@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -68,6 +69,57 @@ func TestArchiveSearchPaginationAndCancellation(t *testing.T) {
 		context.Canceled,
 	) {
 		t.Fatalf("cancellation: %v", err)
+	}
+}
+
+func TestArchiveLiveTailMatchesFreshSearch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "session.log")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	var previous *LogSearchResult
+	for _, batch := range []int{1, 399, 3, 800, 41} {
+		for i := range batch {
+			if _, err := fmt.Fprintf(f, "needle %d/%d\nother\n", batch, i); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var old []string
+		if previous != nil {
+			old = slices.Clone(previous.Lines)
+		}
+		got, err := SearchLogs(t.Context(), path, "needle", LogSearchOptions{Previous: previous})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if previous != nil && !slices.Equal(old, previous.Lines) {
+			t.Fatal("refresh changed the visible page in place")
+		}
+		want, err := SearchLogs(t.Context(), path, "needle", LogSearchOptions{})
+		if err != nil || got.Matches != want.Matches || got.Before != want.Before ||
+			!slices.Equal(got.Lines, want.Lines) || len(got.Lines) > LogSearchPageSize {
+			t.Fatalf(
+				"batch %d: got %d matches, want %d, err=%v",
+				batch,
+				got.Matches,
+				want.Matches,
+				err,
+			)
+		}
+		previous = &got
+	}
+	changed, err := SearchLogs(t.Context(), path, "other", LogSearchOptions{Previous: previous})
+	if err != nil || len(changed.Lines) == 0 || changed.Lines[0] != "other" {
+		t.Fatal("changed query reused unrelated matches")
+	}
+	if err := f.Truncate(0); err != nil {
+		t.Fatal(err)
+	}
+	empty, err := SearchLogs(t.Context(), path, "needle", LogSearchOptions{Previous: previous})
+	if err != nil || empty.Matches != 0 || len(empty.Lines) > 0 {
+		t.Fatal("truncated archive kept old matches")
 	}
 }
 

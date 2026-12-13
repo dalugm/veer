@@ -47,6 +47,10 @@ func (m *Model) searchArchivePage(options session.LogSearchOptions, count uint64
 	}
 	m.logSearch.seq++
 	path, query := m.snapshot.LogArchive, m.logFilter
+	if m.archivedLogs() && count >= m.logSearch.count {
+		previous := m.logSearch.result
+		options.Previous = &previous
+	}
 	if m.logSearch.path != path || m.logSearch.query != query {
 		m.logSearch.ready = false
 	}
