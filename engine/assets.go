@@ -36,16 +36,8 @@ func GeoDirectory(binary, legacy string) string {
 			return abs
 		}
 	}
-	dirs := GeoAssetDirectories(binary)
-	for _, dir := range append(dirs, legacy) {
-		for _, name := range []string{"geoip.dat", "geosite.dat"} {
-			if info, err := os.Stat(
-				filepath.Join(dir, name),
-			); err == nil &&
-				info.Mode().IsRegular() {
-				return dir
-			}
-		}
+	if dir := installedGeoDirectory(append(GeoAssetDirectories(binary), legacy)); dir != "" {
+		return dir
 	}
 	if path, err := exec.LookPath(binary); err == nil {
 		if resolved, err := filepath.EvalSymlinks(path); err == nil {
@@ -55,4 +47,31 @@ func GeoDirectory(binary, legacy string) string {
 		}
 	}
 	return legacy
+}
+
+// Prefer a complete installation. If none exists, update the first partial
+// installation in place so the next download can complete the pair.
+func installedGeoDirectory(dirs []string) string {
+	var partial string
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		found := 0
+		for _, name := range []string{"geoip.dat", "geosite.dat"} {
+			if info, err := os.Stat(
+				filepath.Join(dir, name),
+			); err == nil && info.Mode().IsRegular() &&
+				info.Size() > 0 {
+				found++
+			}
+		}
+		if found == 2 {
+			return dir
+		}
+		if found == 1 && partial == "" {
+			partial = dir
+		}
+	}
+	return partial
 }
