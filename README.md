@@ -131,10 +131,14 @@ without cancelling it. Text inputs and confirmation dialogs retain keyboard focu
 
 In Profiles and Logs search, **Enter** keeps the filter, **Ctrl+U**
 clears the input, and **Esc** cancels editing. Outside search, **Esc**
-clears the applied filters. In Profiles, press **[** and **]**
+clears the applied filters. In Profiles, click a source or press **[** and **]**
 to cycle through All, Local and individual subscriptions. The focused row
 shows when its subscription was last refreshed successfully, if known.
 Press **i** to see the full path and source details.
+
+Click a profile or release row to move focus. Use the mouse wheel to
+navigate lists, scroll logs and read details. Clicking a row leaves the
+connection and installed core unchanged.
 
 ### Log files and read access
 
@@ -340,7 +344,7 @@ press **u** to open the core updater, **r** to check, and **j/k** or
 **↑/↓** to select a version. Only compatible versions newer than the
 installed core are listed, newest first. Wide terminals preview the selected
 version's release notes alongside the list. Press **i** to read them at full
-width, scroll with **j/k** or **Page Up/Down**, and press
+width, scroll with **j/k**, **Page Up/Down** or the mouse wheel, and press
 **Esc** to return. Notes come from the same GitHub response as the version
 list. Viewing them makes no additional requests.
 

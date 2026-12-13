@@ -30,6 +30,10 @@ func TestReleaseNotesFollowSelectionWithoutFetchingOrInstalling(t *testing.T) {
 		strings.Contains(m.View().Content, "SECRET") {
 		t.Fatalf("unsafe or missing preview\n%s", view)
 	}
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown, X: 74, Y: 13})
+	if m.updates.cursor != 0 || m.updates.notesOffset != 1 {
+		t.Fatal("scrolling the preview moved the release list")
+	}
 	press(m, 'i')
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 	if !strings.Contains(m.View().Content, "Last change") {
@@ -43,12 +47,12 @@ func TestReleaseNotesFollowSelectionWithoutFetchingOrInstalling(t *testing.T) {
 	if !m.updates.open || m.updates.notesOpen {
 		t.Fatal("Esc did not return to releases")
 	}
-	press(m, 'j')
+	clickText(t, m, "v1.1.0")
 	if !strings.Contains(m.View().Content, "Older release") || m.updates.cursor != 1 ||
 		m.updates.notesOffset != 0 {
-		t.Fatal("selection did not update the notes preview")
+		t.Fatal("click did not update the notes preview")
 	}
-	press(m, 'j')
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown, X: 6, Y: 12})
 	if !strings.Contains(m.View().Content, "No release notes") {
 		t.Fatal("missing fallback for empty notes")
 	}

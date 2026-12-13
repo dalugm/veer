@@ -40,7 +40,7 @@ func (m *Model) helpView(w, h int) string {
 		title = "KEYBOARD · XRAY UPDATE"
 		lines = []string{
 			keyTab.hint() + " · Click a tab to switch",
-			"↑/↓ or j/k   Choose a version",
+			"↑/↓ or j/k   Choose a version · Wheel to move",
 			"←/→ or h/l   Stable / Preview channel",
 			keyCheck.Help().Key + "            Check releases",
 			keyNotes.Help().Key + "            Read release notes · Esc back",
@@ -53,7 +53,7 @@ func (m *Model) helpView(w, h int) string {
 	default:
 		lines = []string{
 			keyTab.hint() + " · h/l or Tab/Shift+Tab",
-			hints(keyUp, keyDown) + "",
+			hints(keyUp, keyDown) + " · Mouse wheel to scroll",
 			hints(keyTop, keyEnd) + " · G follows logs",
 			hints(keyHalfUp, keyHalfDown),
 			hints(keyPageUp, keyPageDown),

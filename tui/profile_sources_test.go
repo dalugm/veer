@@ -40,9 +40,9 @@ func sourceModel(t *testing.T) *Model {
 
 func TestProfileSourcesCombineWithSearchAndSurviveRefresh(t *testing.T) {
 	m := sourceModel(t)
-	press(m, '[')
+	clickText(t, m, "Work")
 	if !slices.Equal(m.visibleProfiles(), []int{2}) || m.cursor != 2 {
-		t.Fatal("wrong source after moving backwards")
+		t.Fatal("wrong source after wide text")
 	}
 	press(m, '[')
 	if !slices.Equal(m.visibleProfiles(), []int{1, 3}) || m.cursor != 1 {

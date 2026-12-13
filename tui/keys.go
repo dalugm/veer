@@ -2,7 +2,6 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/dalugm/veer/settings"
 )
 
@@ -195,26 +194,6 @@ func (m *Model) switchTab(page Page) tea.Cmd {
 	}
 	if page == Tools {
 		return m.loadGeoInfo()
-	}
-	return nil
-}
-
-func (m *Model) tabsClickable() bool {
-	return m.width >= 60 && m.height >= 18 && !m.quitting && !m.showHelp && !m.showDetails &&
-		m.auth == nil && m.qr == nil && m.search == nil && m.form == nil && m.confirmation == ""
-}
-
-func (m *Model) clickTab(msg tea.MouseClickMsg) tea.Cmd {
-	if !m.tabsClickable() || msg.Button != tea.MouseLeft || msg.Y != 2 || msg.X >= m.width {
-		return nil
-	}
-	start := 1
-	for i := range pageNames {
-		end := start + ansi.StringWidth(tabLabel(i))
-		if msg.X >= start && msg.X < end {
-			return m.switchTab(Page(i))
-		}
-		start = end + 1
 	}
 	return nil
 }

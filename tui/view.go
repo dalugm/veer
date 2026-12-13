@@ -119,7 +119,7 @@ func (m *Model) screen(content string) tea.View {
 	}
 	v := tea.NewView(content)
 	v.AltScreen = true
-	if m.tabsClickable() {
+	if m.tabsClickable() || m.showDetails {
 		v.MouseMode = tea.MouseModeCellMotion
 	}
 	v.WindowTitle = "Veer · where to next?"
