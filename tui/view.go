@@ -106,7 +106,7 @@ func (m *Model) View() tea.View {
 	} else if m.page == Tools {
 		footer = " g update Geo   u Xray update   ? help   q quit"
 	} else if m.page == Settings {
-		footer = " e edit   v Xray version"
+		footer = " e edit   v Xray version   ? help   q quit"
 	}
 	if m.search != nil {
 		notice = " " + m.search.input.View()

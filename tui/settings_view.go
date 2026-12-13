@@ -2,6 +2,7 @@ package tui
 
 import (
 	"runtime"
+	"strings"
 )
 
 func (m *Model) dnsDescription() string {
@@ -22,46 +23,61 @@ func (m *Model) dnsDescription() string {
 }
 
 func (m *Model) toolsView(w, h int) string {
-	return box(
-		"TOOLS",
-		actionHint("g", "Update Geo assets")+"   "+actionHint("u", "Update Xray")+
-			"\n\n"+m.geoAssetsView(h < 14)+"\n\n"+faint.Render("Downloads happen only when you request them."),
-		w,
-		h,
+	width := w - 4
+	version := strong.Render(m.versionLabel(m.version))
+	update := actionHint("u", "Update Xray")
+	lines := []string{spread(version, "  "+update, width)}
+	if h >= 12 {
+		lines = []string{
+			spread(strong.Render("XRAY"), update, width),
+			fieldRow("Installed", version),
+			fieldRow("Channel", m.updateChannelLabel()),
+		}
+	}
+	if h >= 14 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, panelRule(width))
+	if h >= 14 {
+		lines = append(lines, "")
+	}
+	lines = append(
+		lines,
+		spread(strong.Render("GEO ASSETS"), actionHint("g", "Update Geo assets"), width),
+		m.geoAssetsView(width),
 	)
+	return box("TOOLS", strings.Join(lines, "\n"), w, h)
 }
 
 func (m *Model) settingsView(w, h int) string {
-	geo := m.geoDir
-	dns := m.dnsDescription()
-	service := m.config.NetworkService
+	width := w - 4
+	service := safe(m.config.NetworkService)
 	if service == "" {
 		service = "Automatic (active default route)"
 	}
-	body := faint.Render(
-		"XRAY",
-	) + "    " + safe(
-		m.config.EnginePath,
-	) + "\n\n" + faint.Render(
-		"VERSION",
-	) + " " + safe(
-		m.versionLabel(m.version),
-	) + "\n\n" + faint.Render(
-		"GEO",
-	) + "     " + safe(
-		geo,
-	) + "\n" + faint.Render(
-		"TUN DNS",
-	) + " " + safe(
-		dns,
-	) + "\n" + faint.Render(
-		"SERVICE",
-	) + " " + safe(
-		service,
-	) + "\n\n" + faint.Render(
-		"SAVED TO",
-	) + "\n" + safe(
-		m.path,
+	lines := []string{}
+	if h >= 13 {
+		lines = append(lines, strong.Render("XRAY"))
+	}
+	lines = append(lines,
+		fieldRow("Executable", profilePath(m.config.EnginePath, width-fieldWidth)),
+		fieldRow("Installed", strong.Render(m.versionLabel(m.version))),
+		fieldRow("Geo assets", profilePath(m.geoDir, width-fieldWidth)),
 	)
-	return box("SETTINGS", body, w, h)
+	if h >= 13 {
+		heading := strong.Render("NETWORK")
+		if m.activeConnection != nil {
+			heading = spread(heading, faint.Render("Applies on next connection"), width)
+		}
+		lines = append(lines, panelRule(width), heading)
+	}
+	lines = append(lines,
+		fieldRow("TUN DNS", m.dnsDescription()),
+		fieldRow("Service", service),
+	)
+	if h >= 14 {
+		lines = append(lines, panelRule(width))
+	}
+	lines = append(lines, fieldRow("Saved to", profilePath(m.path, width-fieldWidth)))
+	return box("SETTINGS", strings.Join(lines, "\n"), w, h)
 }

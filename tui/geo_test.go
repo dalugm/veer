@@ -278,7 +278,7 @@ func TestGeoAssetsVersionsFitSmallTerminal(t *testing.T) {
 	}
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 18})
 	view := ansi.Strip(m.View().Content)
-	for _, want := range []string{"geosite.dat  202609072354", "geoip.dat  202609072354"} {
+	for _, want := range []string{"geosite.dat  202609072354", "geoip.dat    202609072354"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q: %s", want, view)
 		}

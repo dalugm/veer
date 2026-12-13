@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -42,7 +41,7 @@ func (f *form) geoSourceView(field int) string {
 
 func (m *Model) geoUpdateView(w, h int) string {
 	f := m.form
-	lines := []string{faint.Render("  Destination  ") + safe(m.geoDir)}
+	lines := []string{"  " + fieldRow("Destination", profilePath(m.geoDir, w-6-fieldWidth))}
 	for i, label := range []string{"Ruleset", "Mirror"} {
 		marker := "  "
 		style := faint
@@ -50,10 +49,14 @@ func (m *Model) geoUpdateView(w, h int) string {
 			marker = accent.Render(focusMarker)
 			style = strong
 		}
-		lines = append(lines, marker+style.Render(fmt.Sprintf("%-13s", label))+f.geoSourceView(i))
+		lines = append(lines, marker+style.Width(fieldWidth).Render(label)+f.geoSourceView(i))
 	}
 	if !m.busy {
-		lines = append(lines, panelRule(w-4), actionHint("Enter", "Download Geo assets"))
+		lines = append(
+			lines,
+			panelRule(w-4),
+			promptBlock(w-4, h-8, actionHint("Enter", "Download Geo assets")),
+		)
 	}
 	return box(f.title, strings.Join(lines, "\n"), w, h)
 }
@@ -77,8 +80,8 @@ func (m *Model) loadGeoInfo() tea.Cmd {
 	}
 }
 
-func (m *Model) geoAssetsView(compact bool) string {
-	lines := []string{faint.Render("Directory  " + safe(m.geoDir))}
+func (m *Model) geoAssetsView(width int) string {
+	lines := []string{fieldRow("Directory", profilePath(m.geoDir, width-fieldWidth))}
 	if m.geoFiles == nil {
 		return strings.Join(append(lines, "Reading assets…"), "\n")
 	}
@@ -94,13 +97,15 @@ func (m *Model) geoAssetsView(compact bool) string {
 		default:
 			status = "Modified " + file.Modified.Local().Format("2006-01-02 15:04")
 		}
-		lines = append(lines, accent.Render(safe(file.Name))+"  "+status)
-		if !compact && !file.Updated.IsZero() {
-			lines = append(
-				lines,
+		line := accent.Width(fieldWidth).Render(safe(file.Name)) + safe(status)
+		if width >= 74 && !file.Updated.IsZero() {
+			line = spread(
+				line,
 				faint.Render("  Updated "+file.Updated.Local().Format(time.DateTime)),
+				width,
 			)
 		}
+		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")
 }

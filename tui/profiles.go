@@ -53,12 +53,19 @@ func (m *Model) profileBody(w, h int) string {
 		if len(m.config.Profiles) == 0 {
 			lines = append(
 				lines,
-				"",
-				"No profiles yet.",
-				actionHint("a", "Add config")+"   "+actionHint("u", "Import subscription"),
+				promptBlock(
+					w,
+					h-1,
+					strong.Render("No profiles yet"),
+					"",
+					actionHint("a", "Add config")+"   "+actionHint("u", "Import subscription"),
+				),
 			)
 		} else {
-			lines = append(lines, "", "No matching profiles.")
+			lines = append(
+				lines,
+				promptBlock(w, h-1, "No matching profiles.", actionHint("Esc", "Clear search")),
+			)
 		}
 		return strings.Join(lines, "\n")
 	}

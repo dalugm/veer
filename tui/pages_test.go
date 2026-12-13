@@ -48,6 +48,37 @@ func TestPagesRemainSeparateAtEverySize(t *testing.T) {
 	}
 }
 
+func TestEmptyAndSettingsPanelsAtMinimumSize(t *testing.T) {
+	m, _ := updaterModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 18})
+	m.path = "/path/to/a/very/long/veer/settings/directory/settings.json"
+	for _, tc := range []struct {
+		page Page
+		want []string
+	}{
+		{Overview, []string{"Add config", "Open Profiles"}},
+		{Profiles, []string{"Add config", "Import subscription"}},
+		{Tools, []string{"Update Xray", "Update Geo assets"}},
+		{Settings, []string{"Installed", "TUN DNS", "Service", "settings.json"}},
+	} {
+		m.page = tc.page
+		view := ansi.Strip(m.View().Content)
+		for _, want := range tc.want {
+			if !strings.Contains(view, want) {
+				t.Fatalf("missing %q on %s\n%s", want, pageNames[tc.page], view)
+			}
+		}
+	}
+	m.page = Tools
+	press(m, 'u')
+	if view := ansi.Strip(
+		m.View().Content,
+	); !strings.Contains(view, "Check for releases") ||
+		!strings.Contains(view, "Stable releases only") {
+		t.Fatalf("missing manual check at minimum size\n%s", view)
+	}
+}
+
 func TestNarrowFooterOnlyShowsHelp(t *testing.T) {
 	m := newTestModel(t)
 	for _, page := range []Page{Overview, Profiles, Logs, Tools, Settings} {

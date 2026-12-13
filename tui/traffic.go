@@ -147,6 +147,14 @@ func (m *Model) trafficView(w, h int) string {
 		lines = append(lines, "")
 	}
 	graphHeight := h - len(lines)
+	if state == "Offline" && len(visible) == 0 && graphHeight >= 2 && !m.busy {
+		prompt := actionHint("c", "Connect") + "     " + actionHint("2", "Profiles")
+		if _, ok := m.config.Active(); !ok {
+			prompt = actionHint("a", "Add config") + "     " + actionHint("2", "Open Profiles")
+		}
+		lines = append(lines, promptBlock(w, graphHeight, prompt))
+		return strings.Join(lines, "\n")
+	}
 	if graphHeight%2 == 0 {
 		graphHeight--
 	}

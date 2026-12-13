@@ -145,7 +145,6 @@ func New(ctx context.Context, path string, backend privilege.Backend) (*Model, e
 		width:              100,
 		height:             32,
 		snapshot:           backend.Snapshot(),
-		notice:             "Choose a profile. Find your way.",
 		version:            "Checking…",
 	}
 	m.refreshInfo()
