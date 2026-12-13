@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/dalugm/veer/settings"
 )
 
 func TestPathCandidatesDirectoriesAndFiles(t *testing.T) {
@@ -96,12 +97,17 @@ func TestPathCompletionAllPathFields(t *testing.T) {
 		kind  string
 		field int
 		files bool
-	}{{"import", 1, true}, {"settings", 0, true}} {
+	}{{"import", 1, true}, {"edit", 1, true}, {"settings", 0, true}} {
 		t.Run(tc.kind+string(rune('0'+tc.field)), func(t *testing.T) {
 			m := newTestModel(t)
 			switch tc.kind {
 			case "import":
 				m.openImport()
+			case "edit":
+				m.config.Profiles = []settings.Profile{
+					{ID: "home", Name: "Home", Engine: "xray", Path: "/base/home.json"},
+				}
+				m.openEdit()
 			case "settings":
 				m.openSettings()
 			}

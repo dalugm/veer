@@ -16,10 +16,9 @@ import (
 
 type (
 	pathQueryMsg struct {
-		form  *form
-		seq   uint64
-		text  string
-		files bool
+		form *form
+		seq  uint64
+		text string
 	}
 	pathResultMsg struct {
 		query pathQueryMsg
@@ -93,13 +92,9 @@ func completePaths(ctx context.Context, input string, files bool) ([]string, err
 }
 
 func (f *form) pathField() bool {
-	return (f.kind == "import" && f.focus == 1) ||
+	return ((f.kind == "import" || f.kind == "edit") && f.focus == 1) ||
 		(f.kind == "subscription" && f.focus == 3) ||
 		(f.kind == "settings" && f.focus == 0)
-}
-
-func (f *form) pathFiles() bool {
-	return f.kind == "import" || f.kind == "subscription" || (f.kind == "settings" && f.focus == 0)
 }
 
 func (m *Model) clearPathCompletion() {
@@ -127,7 +122,7 @@ func (m *Model) requestPathCompletion() tea.Cmd {
 		return nil
 	}
 	f.pathLoading = true
-	query := pathQueryMsg{f, f.pathSeq, text, f.pathFiles()}
+	query := pathQueryMsg{f, f.pathSeq, text}
 	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return query })
 }
 
@@ -146,7 +141,7 @@ func (m *Model) readPath(query pathQueryMsg) tea.Cmd {
 	read := m.readPaths
 	return func() tea.Msg {
 		defer cancel()
-		items, err := read(ctx, query.text, query.files)
+		items, err := read(ctx, query.text, true)
 		if err != nil || ctx.Err() != nil {
 			items = nil
 		}
@@ -175,7 +170,7 @@ func (m *Model) pathKey(key string) (bool, tea.Cmd) {
 	if f.pathField() && f.pathLoading && key == "tab" {
 		f.pathAccept = true
 		return true, m.readPath(
-			pathQueryMsg{f, f.pathSeq, f.inputs[f.focus].Value(), f.pathFiles()},
+			pathQueryMsg{f, f.pathSeq, f.inputs[f.focus].Value()},
 		)
 	}
 	if !f.pathField() || len(f.pathItems) == 0 {
