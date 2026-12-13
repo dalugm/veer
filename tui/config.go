@@ -59,7 +59,7 @@ func (m *Model) saveConfig(label, notice string, edit func(*settings.Config) err
 }
 
 func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
-	m.busy, m.cancelWork, m.downloads = false, nil, nil
+	m.finishWork()
 	m.bad = msg.err != nil
 	if msg.err != nil {
 		m.notice = msg.err.Error()

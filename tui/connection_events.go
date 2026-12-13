@@ -73,8 +73,7 @@ func (m *Model) quitResult(result quitMsg) tea.Cmd {
 
 func (m *Model) sessionResult(msg sessionMsg) {
 	m.auth = nil
-	m.busy = false
-	m.cancelWork = nil
+	m.finishWork()
 	m.refreshSnapshot()
 	m.observeTraffic(time.Now())
 	if msg.started && msg.err == nil && m.snapshot.State == session.Running {

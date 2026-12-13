@@ -63,7 +63,7 @@ func (m *Model) submitGeo() tea.Cmd {
 }
 
 func (m *Model) geoUpdated(msg geoUpdatedMsg) tea.Cmd {
-	m.busy, m.cancelWork, m.downloads = false, nil, nil
+	m.finishWork()
 	m.bad = msg.err != nil || msg.saveErr != nil
 	if msg.err != nil {
 		m.notice = msg.err.Error()

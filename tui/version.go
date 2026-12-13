@@ -42,7 +42,7 @@ func (m *Model) probeVersion(manual bool) tea.Cmd {
 
 func (m *Model) versionResult(msg engineVersionMsg) {
 	if msg.manual {
-		m.busy, m.cancelWork = false, nil
+		m.finishWork()
 		m.bad, m.notice = msg.err != nil, msg.version
 		if msg.err != nil {
 			m.notice = msg.err.Error()

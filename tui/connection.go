@@ -86,7 +86,7 @@ func (m *Model) prepareConnection(restart bool) tea.Cmd {
 func (m *Model) prepared(msg prepareMsg) tea.Cmd {
 	cancelled := msg.ctx.Err() != nil
 	m.cancelWork()
-	m.busy, m.cancelWork = false, nil
+	m.finishWork()
 	if cancelled {
 		m.notice = "Connection attempt cancelled."
 		return nil

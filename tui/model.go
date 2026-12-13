@@ -137,6 +137,15 @@ func (m *Model) begin(label string) (context.Context, context.CancelFunc) {
 	return ctx, cancel
 }
 
+// Release the foreground controls. A successful Start passes its context
+// to the running session, which must outlive the start command.
+func (m *Model) finishWork() {
+	m.busy = false
+	m.busyLabel = ""
+	m.cancelWork = nil
+	m.downloads = nil
+}
+
 func (m *Model) resize(width, height int) {
 	m.width, m.height = width, height
 	if m.auth != nil {

@@ -343,8 +343,8 @@ func (m *Model) restoreUpdate() tea.Cmd {
 }
 
 func (m *Model) updateInstalled(msg updateInstalledMsg) {
-	m.downloads = nil
-	m.busy, m.cancelWork, m.bad = false, nil, msg.err != nil
+	m.finishWork()
+	m.bad = msg.err != nil
 	if msg.err != nil {
 		m.updates.activation = noInstall
 		m.notice = "Update failed: " + msg.err.Error()

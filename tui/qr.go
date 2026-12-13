@@ -57,8 +57,7 @@ func (m *Model) openQR() tea.Cmd {
 }
 
 func (m *Model) qrResult(msg qrMsg) {
-	m.busy = false
-	m.cancelWork = nil
+	m.finishWork()
 	m.bad = msg.err != nil
 	if msg.err != nil {
 		m.notice = msg.err.Error()

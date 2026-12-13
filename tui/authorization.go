@@ -64,8 +64,7 @@ func (m *Model) authorizationResult(msg authorizationMsg) tea.Cmd {
 	if m.auth.cancelled {
 		msg.err = context.Canceled
 	}
-	m.busy = false
-	m.cancelWork = nil
+	m.finishWork()
 	if msg.authorized && msg.err == nil {
 		options, restart := m.auth.options, m.auth.restart
 		m.auth = nil
