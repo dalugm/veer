@@ -105,8 +105,8 @@ func (m *Model) pageKey(key string) tea.Cmd {
 			m.profileFilter = ""
 			m.ensureProfileCursor()
 		case Logs:
-			m.logFilter, m.logOffset = "", 0
-			m.clearArchiveSearch()
+			m.logs.filter, m.logs.offset = "", 0
+			m.logs.archive.clear()
 		}
 	case "y":
 		return m.openQR()

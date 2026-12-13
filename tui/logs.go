@@ -7,7 +7,28 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/dalugm/veer/session"
 )
+
+// logState owns the visible page, ongoing search and live scroll position.
+type logState struct {
+	filter  string
+	offset  int
+	archive archiveSearch
+	pin     logPinState
+}
+
+func (l *logState) resetSession() {
+	l.archive.clear()
+	l.offset, l.pin = 0, logPinState{}
+}
+
+func (l *logState) entries(s session.Snapshot) []string {
+	if l.archive.matches(s.LogArchive, l.filter) {
+		return l.archive.result.Lines
+	}
+	return s.Logs
+}
 
 type logEntry struct{ time, level, source, message string }
 
@@ -56,20 +77,17 @@ func parseLog(raw string) logEntry {
 }
 
 func (m *Model) logLines(w int) []string {
-	logs := m.snapshot.Logs
-	if m.archivedLogs() {
-		logs = m.logSearch.result.Lines
-	}
+	logs := m.logs.entries(m.snapshot)
 	var rows []string
 	for _, raw := range logs {
-		rows = append(rows, m.logRows(raw, w)...)
+		rows = append(rows, m.logs.rows(raw, w)...)
 	}
 	return rows
 }
 
-// logRows renders one raw log line as zero or more wrapped view rows.
-func (m *Model) logRows(raw string, w int) []string {
-	if !m.logMatches(raw) {
+// rows renders one raw log line as zero or more wrapped view rows.
+func (l *logState) rows(raw string, w int) []string {
+	if !l.matches(raw) {
 		return nil
 	}
 	entry := parseLog(raw)
@@ -96,14 +114,14 @@ func (m *Model) logRows(raw string, w int) []string {
 
 func (m *Model) logBody(w, h int) string {
 	rows := m.logLines(w)
-	end := max(0, len(rows)-m.logOffset)
+	end := max(0, len(rows)-m.logs.offset)
 	start := max(0, end-max(0, h-1))
 	header := faint.Render("TIME     LEVEL SOURCE           MESSAGE")
 	if m.snapshot.LogError != "" {
 		header += "\n" + faint.Render(safe(m.snapshot.LogError))
 	}
 	if len(rows) == 0 {
-		if m.logFilter != "" {
+		if m.logs.filter != "" {
 			return header + "\n\n" + faint.Render("No matching logs. Press / to edit the search.")
 		}
 		return header + "\n\n" + faint.Render("No engine logs yet. Connect a profile.")
@@ -113,42 +131,43 @@ func (m *Model) logBody(w, h int) string {
 
 func (m *Model) logsView(w, h int) string {
 	mode := "LIVE"
-	if m.logOffset > 0 || (m.archivedLogs() && m.logSearch.result.Skip > 0) {
+	if m.logs.offset > 0 || (m.archivedLogs() && m.logs.archive.result.Skip > 0) {
 		mode = "SCROLLED · G follow"
 	}
-	if m.logFilter != "" {
+	if m.logs.filter != "" {
 		matches := 0
-		for _, line := range m.snapshot.Logs {
-			if m.logMatches(line) {
-				matches++
-			}
-		}
 		total := len(m.snapshot.Logs)
 		if m.archivedLogs() {
-			matches = m.logSearch.result.Matches
-			total = int(m.logSearch.count)
+			matches = m.logs.archive.result.Matches
+			total = int(m.logs.archive.count)
+		} else {
+			for _, line := range m.snapshot.Logs {
+				if m.logs.matches(line) {
+					matches++
+				}
+			}
 		}
 		mode += fmt.Sprintf(
 			" · / %s · %d/%d",
-			clip(safe(m.logFilter), 24),
+			clip(safe(m.logs.filter), 24),
 			matches,
 			total,
 		)
 		if m.archivedLogs() && matches > 0 {
-			end := matches - m.logSearch.result.Skip
-			mode += fmt.Sprintf(" · %d–%d", max(1, end-len(m.logSearch.result.Lines)+1), end)
+			end := matches - m.logs.archive.result.Skip
+			mode += fmt.Sprintf(" · %d–%d", max(1, end-len(m.logs.archive.result.Lines)+1), end)
 		}
-		if m.logSearch.loading {
+		if m.logs.archive.loading() {
 			mode += " · Searching…"
 		}
 	}
 	return box("ENGINE LOGS  /  "+mode, m.logBody(w-4, h-4), w, h)
 }
 
-func (m *Model) logMatches(line string) bool {
+func (l *logState) matches(line string) bool {
 	return strings.Contains(
 		strings.ToLower(safe(line)),
-		strings.ToLower(strings.TrimSpace(m.logFilter)),
+		strings.ToLower(strings.TrimSpace(l.filter)),
 	)
 }
 
@@ -161,27 +180,28 @@ type logPinState struct {
 
 // Keep scrolled logs pinned as new rows arrive. At offset zero the view
 // follows the live tail.
-func (m *Model) refreshLogPin() {
-	pin := m.logPin
-	m.logPin.count, m.logPin.width = m.snapshot.LogCount, m.width
-	if m.logOffset <= 0 || m.archivedLogs() {
+func (l *logState) observe(s session.Snapshot, width, height int) {
+	pin := l.pin
+	l.pin = logPinState{count: s.LogCount, width: width}
+	if l.offset <= 0 || l.archive.matches(s.LogArchive, l.filter) {
 		return
 	}
-	if m.width == pin.width && m.snapshot.LogCount >= pin.count {
-		first := int64(m.snapshot.LogCount) - int64(len(m.snapshot.Logs))
-		start := max(0, int(int64(pin.count)-first))
-		m.logOffset += m.countLogRows(m.snapshot.Logs[start:], m.logWidth())
+	if width == pin.width && s.LogCount >= pin.count {
+		added := min(uint64(len(s.Logs)), s.LogCount-pin.count)
+		l.offset += l.countRows(s.Logs[len(s.Logs)-int(added):], width)
 	}
-	// Once the pinned entries have left the live buffer, show the oldest
-	// remaining page instead of scrolling beyond all retained rows.
-	m.logOffset = min(m.logOffset, max(0, len(m.logLines(m.logWidth()))-m.navigationRows()))
+	// Once pinned entries are evicted, show the oldest retained page.
+	l.offset = min(l.offset, l.maxOffset(s, width, height))
 }
 
-// countLogRows returns the number of view rows the raw lines occupy.
-func (m *Model) countLogRows(lines []string, w int) int {
+func (l *logState) maxOffset(s session.Snapshot, width, height int) int {
+	return max(0, l.countRows(l.entries(s), width)-height)
+}
+
+func (l *logState) countRows(lines []string, w int) int {
 	rows := 0
 	for _, raw := range lines {
-		rows += len(m.logRows(raw, w))
+		rows += len(l.rows(raw, w))
 	}
 	return rows
 }

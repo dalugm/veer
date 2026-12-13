@@ -24,6 +24,23 @@ func appendArchiveLines(t *testing.T, path string, first, end int) {
 	}
 }
 
+func TestResetLogSessionDiscardsQueuedPage(t *testing.T) {
+	m := newTestModel(t)
+	path := filepath.Join(t.TempDir(), "session.log")
+	appendArchiveLines(t, path, 0, 10)
+	m.snapshot.LogArchive, m.snapshot.LogCount, m.logs.filter = path, 10, "needle"
+	queued := m.searchArchive(0)()
+	m.logs.offset = 2
+	m.logs.resetSession()
+	m.Update(queued)
+	if m.archivedLogs() || m.logs.archive.loading() || m.logs.offset != 0 {
+		t.Fatal("a previous session's result changed the new log page")
+	}
+	if m.logs.filter != "needle" {
+		t.Fatal("new session lost the search query")
+	}
+}
+
 func TestScrolledArchiveKeepsItsPageAndPaginationWhileStreaming(t *testing.T) {
 	for _, tc := range []struct{ skip, offset int }{{0, 42}, {400, 42}, {400, 0}} {
 		t.Run(fmt.Sprintf("skip%d-offset%d", tc.skip, tc.offset), func(t *testing.T) {
@@ -31,9 +48,9 @@ func TestScrolledArchiveKeepsItsPageAndPaginationWhileStreaming(t *testing.T) {
 			m.page, m.width, m.height = Logs, 120, 30
 			path := filepath.Join(t.TempDir(), "session.log")
 			appendArchiveLines(t, path, 0, 1001)
-			m.snapshot.LogArchive, m.snapshot.LogCount, m.logFilter = path, 1001, "needle"
+			m.snapshot.LogArchive, m.snapshot.LogCount, m.logs.filter = path, 1001, "needle"
 			m.Update(m.searchArchive(tc.skip)())
-			m.logOffset = tc.offset
+			m.logs.offset = tc.offset
 			before := m.logBody(m.logWidth(), m.navigationRows()+1)
 			appendArchiveLines(t, path, 1001, 1011)
 			m.snapshot.LogCount = 1011
@@ -55,11 +72,11 @@ func TestScrolledArchiveKeepsItsPageAndPaginationWhileStreaming(t *testing.T) {
 			m.snapshot.LogCount = 1021
 			var matches []string
 			for {
-				matches = append(matches, m.logSearch.result.Lines...)
-				if m.logSearch.result.Skip == 0 {
+				matches = append(matches, m.logs.archive.result.Lines...)
+				if m.logs.archive.result.Skip == 0 {
 					break
 				}
-				m.logOffset = 0
+				m.logs.offset = 0
 				apply(m.pageKey("j"))
 			}
 			if len(matches) != 1001 {
@@ -71,8 +88,8 @@ func TestScrolledArchiveKeepsItsPageAndPaginationWhileStreaming(t *testing.T) {
 				}
 			}
 			apply(m.pageKey("G"))
-			if m.logOffset != 0 || m.logSearch.result.Skip != 0 ||
-				m.logSearch.result.Matches != 1021 ||
+			if m.logs.offset != 0 || m.logs.archive.result.Skip != 0 ||
+				m.logs.archive.result.Matches != 1021 ||
 				!strings.Contains(m.logBody(m.logWidth(), m.navigationRows()+1), "needle 1020") {
 				t.Fatal("G did not resume following the latest matches")
 			}
@@ -85,7 +102,7 @@ func TestScrollingDiscardsAnInflightArchiveRefresh(t *testing.T) {
 	m.page, m.width, m.height = Logs, 120, 30
 	path := filepath.Join(t.TempDir(), "session.log")
 	appendArchiveLines(t, path, 0, 1001)
-	m.snapshot.LogArchive, m.snapshot.LogCount, m.logFilter = path, 1001, "needle"
+	m.snapshot.LogArchive, m.snapshot.LogCount, m.logs.filter = path, 1001, "needle"
 	m.Update(m.searchArchive(0)())
 	appendArchiveLines(t, path, 1001, 1011)
 	m.snapshot.LogCount = 1011
@@ -98,7 +115,7 @@ func TestScrollingDiscardsAnInflightArchiveRefresh(t *testing.T) {
 	press(m, 'k')
 	before := m.logBody(m.logWidth(), m.navigationRows()+1)
 	m.Update(result)
-	if m.logSearch.loading || m.logSearch.result.Matches != 1001 ||
+	if m.logs.archive.loading() || m.logs.archive.result.Matches != 1001 ||
 		m.logBody(m.logWidth(), m.navigationRows()+1) != before {
 		t.Fatal("an earlier live refresh replaced the scrolled page")
 	}

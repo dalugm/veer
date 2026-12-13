@@ -50,7 +50,7 @@ func (j *jobs) resume() {
 // Shutdown prevents queued operations from starting and waits for active work.
 // Call after cancelling the application context and before stopping the backend.
 func (m *Model) Shutdown() {
-	m.clearArchiveSearch()
+	m.logs.archive.clear()
 	m.updates.cancelCheck()
 	if m.pathCancel != nil {
 		m.pathCancel()

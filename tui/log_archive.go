@@ -9,13 +9,13 @@ import (
 )
 
 type archiveSearch struct {
-	seq            uint64
-	cancel         context.CancelFunc
-	loading, ready bool
-	top            bool
-	path, query    string
-	count          uint64
-	result         session.LogSearchResult
+	seq         uint64
+	cancel      context.CancelFunc
+	ready       bool
+	top         bool
+	path, query string
+	count       uint64
+	result      session.LogSearchResult
 }
 
 type archiveSearchMsg struct {
@@ -25,12 +25,25 @@ type archiveSearchMsg struct {
 	err    error
 }
 
-func (m *Model) clearArchiveSearch() {
-	if m.logSearch.cancel != nil {
-		m.logSearch.cancel()
+func (a *archiveSearch) clear() {
+	a.pause()
+	*a = archiveSearch{seq: a.seq}
+}
+
+func (a *archiveSearch) matches(path, query string) bool {
+	return a.ready && a.path == path && a.query == query && query != ""
+}
+
+func (a *archiveSearch) loading() bool { return a.cancel != nil }
+
+// Pause invalidates even a completed scan waiting in Bubble Tea's queue.
+func (a *archiveSearch) pause() {
+	if a.cancel != nil {
+		a.cancel()
+		a.cancel = nil
 	}
-	seq := m.logSearch.seq + 1
-	m.logSearch = archiveSearch{seq: seq}
+	a.seq++
+	a.top = false
 }
 
 func (m *Model) searchArchive(skip int) tea.Cmd {
@@ -38,86 +51,76 @@ func (m *Model) searchArchive(skip int) tea.Cmd {
 }
 
 func (m *Model) searchArchivePage(options session.LogSearchOptions, count uint64) tea.Cmd {
-	if strings.TrimSpace(m.logFilter) == "" || m.snapshot.LogArchive == "" {
-		m.clearArchiveSearch()
+	if strings.TrimSpace(m.logs.filter) == "" || m.snapshot.LogArchive == "" {
+		m.logs.archive.clear()
 		return nil
 	}
-	if m.logSearch.cancel != nil {
-		m.logSearch.cancel()
-	}
-	m.logSearch.seq++
-	path, query := m.snapshot.LogArchive, m.logFilter
-	if m.archivedLogs() && count >= m.logSearch.count {
-		previous := m.logSearch.result
+	scan := m.logs.archive.scan(m.ctx, m.snapshot.LogArchive, m.logs.filter, options, count)
+	return m.workers.track(scan)
+}
+
+func (a *archiveSearch) scan(
+	parent context.Context,
+	path, query string,
+	options session.LogSearchOptions,
+	count uint64,
+) tea.Cmd {
+	a.pause()
+	if a.matches(path, query) && count >= a.count {
+		previous := a.result
 		options.Previous = &previous
 	}
-	if m.logSearch.path != path || m.logSearch.query != query {
-		m.logSearch.ready = false
+	if a.path != path || a.query != query {
+		a.ready = false
 	}
-	m.logSearch.path, m.logSearch.query = path, query
-	m.logSearch.loading = true
-	m.logSearch.top = false
-	ctx, cancel := context.WithCancel(m.ctx)
-	m.logSearch.cancel = cancel
-	seq := m.logSearch.seq
-	return m.workers.track(func() tea.Msg {
+	a.path, a.query = path, query
+	ctx, cancel := context.WithCancel(parent)
+	a.cancel = cancel
+	seq := a.seq
+	return func() tea.Msg {
 		defer cancel()
 		result, err := session.SearchLogs(ctx, path, query, options)
 		return archiveSearchMsg{seq: seq, count: count, result: result, err: err}
-	})
+	}
 }
 
 func (m *Model) refreshArchiveSearch() tea.Cmd {
-	if m.page != Logs || m.logFilter == "" || m.snapshot.LogArchive == "" || m.logSearch.loading {
+	if m.page != Logs || m.logs.filter == "" || m.snapshot.LogArchive == "" ||
+		m.logs.archive.loading() {
 		return nil
 	}
 	// Scrolled pages retain their file boundary, including across pagination.
 	// Returning to the live tail explicitly opens a fresh archive snapshot.
-	if m.archivedLogs() && (m.logOffset > 0 || m.logSearch.result.Skip > 0) {
+	if m.archivedLogs() && (m.logs.offset > 0 || m.logs.archive.result.Skip > 0) {
 		return nil
 	}
-	if m.logSearch.path == m.snapshot.LogArchive && m.logSearch.query == m.logFilter &&
-		m.logSearch.count == m.snapshot.LogCount {
+	if m.logs.archive.path == m.snapshot.LogArchive && m.logs.archive.query == m.logs.filter &&
+		m.logs.archive.count == m.snapshot.LogCount {
 		return nil
 	}
 	return m.searchArchive(0)
 }
 
-func (m *Model) pauseArchiveSearch() {
-	if !m.logSearch.loading {
-		return
-	}
-	if m.logSearch.cancel != nil {
-		m.logSearch.cancel()
-		m.logSearch.cancel = nil
-	}
-	m.logSearch.seq++
-	m.logSearch.loading, m.logSearch.top = false, false
-}
-
 func (m *Model) archiveSearchResult(msg archiveSearchMsg) {
-	if msg.seq != m.logSearch.seq {
+	a := &m.logs.archive
+	if msg.seq != a.seq {
 		return
 	}
-	m.logSearch.loading = false
-	m.logSearch.cancel = nil
+	a.cancel, a.count = nil, msg.count
 	if msg.err != nil {
 		m.bad, m.notice = true, "Log search failed: "+msg.err.Error()
-		m.logSearch.count = msg.count
 		return
 	}
-	m.logSearch.count, m.logSearch.result, m.logSearch.ready = msg.count, msg.result, true
-	maximum := max(0, len(m.logLines(m.logWidth()))-m.navigationRows())
-	m.logOffset = min(m.logOffset, maximum)
-	if m.logSearch.top {
-		m.logOffset = maximum
+	a.result, a.ready = msg.result, true
+	maximum := m.maxLogOffset()
+	m.logs.offset = min(m.logs.offset, maximum)
+	if a.top {
+		m.logs.offset = maximum
 	}
 }
 
 func (m *Model) archivedLogs() bool {
-	return m.logSearch.ready && m.logSearch.path == m.snapshot.LogArchive &&
-		m.logSearch.query == m.logFilter &&
-		m.logFilter != ""
+	return m.logs.archive.matches(m.snapshot.LogArchive, m.logs.filter)
 }
 
 func (m *Model) navigateArchivedLogs(key string) (bool, tea.Cmd) {
@@ -128,7 +131,7 @@ func (m *Model) navigateArchivedLogs(key string) (bool, tea.Cmd) {
 	last := key == "G" || key == "end"
 	if first || last {
 		m.pendingG = false
-		m.logOffset = 0
+		m.logs.offset = 0
 		skip := 0
 		if first {
 			skip = -1
@@ -136,49 +139,49 @@ func (m *Model) navigateArchivedLogs(key string) (bool, tea.Cmd) {
 		var cmd tea.Cmd
 		if first {
 			cmd = m.searchArchivePage(
-				session.LogSearchOptions{Skip: skip, Before: m.logSearch.result.Before},
-				m.logSearch.count,
+				session.LogSearchOptions{Skip: skip, Before: m.logs.archive.result.Before},
+				m.logs.archive.count,
 			)
 		} else {
 			cmd = m.searchArchive(skip)
 		}
-		m.logSearch.top = first
+		m.logs.archive.top = first
 		if first {
-			m.logOffset = max(0, len(m.logLines(m.logWidth()))-m.navigationRows())
+			m.logs.offset = m.maxLogOffset()
 		}
 		return true, cmd
 	}
 	switch key {
 	case "k", "up", "ctrl+u", "ctrl+b", "pgup", "j", "down", "ctrl+d", "ctrl+f", "pgdown":
-		old := m.logOffset
+		old := m.logs.offset
 		m.navigate(key)
-		if old != m.logOffset {
-			if m.logOffset > 0 || m.logSearch.result.Skip > 0 {
-				m.pauseArchiveSearch()
+		if old != m.logs.offset {
+			if m.logs.offset > 0 || m.logs.archive.result.Skip > 0 {
+				m.logs.archive.pause()
 			}
 			return true, nil
 		}
 		older := key == "k" || key == "up" || key == "ctrl+u" || key == "ctrl+b" || key == "pgup"
-		skip := m.logSearch.result.Skip
-		if older && skip+len(m.logSearch.result.Lines) < m.logSearch.result.Matches {
-			m.logOffset = 0
+		skip := m.logs.archive.result.Skip
+		if older && skip+len(m.logs.archive.result.Lines) < m.logs.archive.result.Matches {
+			m.logs.offset = 0
 			return true, m.searchArchivePage(
 				session.LogSearchOptions{
 					Skip:   skip + session.LogSearchPageSize,
-					Before: m.logSearch.result.Before,
+					Before: m.logs.archive.result.Before,
 				},
-				m.logSearch.count,
+				m.logs.archive.count,
 			)
 		}
 		if !older && skip > 0 {
 			cmd := m.searchArchivePage(
 				session.LogSearchOptions{
 					Skip:   max(0, skip-session.LogSearchPageSize),
-					Before: m.logSearch.result.Before,
+					Before: m.logs.archive.result.Before,
 				},
-				m.logSearch.count,
+				m.logs.archive.count,
 			)
-			m.logSearch.top = true
+			m.logs.archive.top = true
 			return true, cmd
 		}
 		return true, nil

@@ -30,52 +30,50 @@ var pageNames = []string{"Overview", "Profiles", "Logs", "Tools", "Settings"}
 
 // Model owns terminal navigation, forms and asynchronous session updates.
 type Model struct {
-	geoDir                           string
-	subscriptions                    profile.Client
-	updates                          appUpdate
-	coreVersionSeq                   uint64
-	geoSeq                           uint64
-	geoFiles                         []geofile.FileInfo
-	pathReading                      bool
-	pathCancel                       context.CancelFunc
-	readPaths                        func(context.Context, string, bool) ([]string, error)
-	workers                          jobs
-	ctx                              context.Context
-	path                             string
-	config                           settings.Config
-	backend                          privilege.Backend
-	preflight                        func(context.Context, engine.Options) (engine.Info, error)
-	snapshot                         session.Snapshot
-	page                             Page
-	width, height, cursor, logOffset int
-	form                             *form
-	qr                               *qrModal
-	auth                             *authorization
-	checkAuthorization               func(context.Context) (bool, error)
-	authorize                        func(context.Context, []byte) error
-	confirmation                     string
-	notice                           string
-	bad, busy, quitting              bool
-	pendingG                         bool
-	showHelp                         bool
-	showDetails                      bool
-	detailOffset                     int
-	profileFilter                    string
-	search                           *listSearch
-	logFilter                        string
-	logSearch                        archiveSearch
-	logPin                           logPinState
-	busyLabel                        string
-	downloads                        *downloadState
-	cancelWork                       context.CancelFunc
-	version                          string
-	versionChannels                  map[string]update.Channel
-	readVersion                      func(context.Context, string) (string, error)
-	activeConnection                 *connectionDetails
-	info                             engine.Info
-	phase                            int
-	traffic                          trafficHistory
-	now                              time.Time
+	geoDir                string
+	subscriptions         profile.Client
+	updates               appUpdate
+	coreVersionSeq        uint64
+	geoSeq                uint64
+	geoFiles              []geofile.FileInfo
+	pathReading           bool
+	pathCancel            context.CancelFunc
+	readPaths             func(context.Context, string, bool) ([]string, error)
+	workers               jobs
+	ctx                   context.Context
+	path                  string
+	config                settings.Config
+	backend               privilege.Backend
+	preflight             func(context.Context, engine.Options) (engine.Info, error)
+	snapshot              session.Snapshot
+	page                  Page
+	width, height, cursor int
+	form                  *form
+	qr                    *qrModal
+	auth                  *authorization
+	checkAuthorization    func(context.Context) (bool, error)
+	authorize             func(context.Context, []byte) error
+	confirmation          string
+	notice                string
+	bad, busy, quitting   bool
+	pendingG              bool
+	showHelp              bool
+	showDetails           bool
+	detailOffset          int
+	profileFilter         string
+	search                *listSearch
+	logs                  logState
+	busyLabel             string
+	downloads             *downloadState
+	cancelWork            context.CancelFunc
+	version               string
+	versionChannels       map[string]update.Channel
+	readVersion           func(context.Context, string) (string, error)
+	activeConnection      *connectionDetails
+	info                  engine.Info
+	phase                 int
+	traffic               trafficHistory
+	now                   time.Time
 }
 
 type (

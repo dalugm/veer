@@ -107,8 +107,7 @@ func (m *Model) prepared(msg prepareMsg) tea.Cmd {
 }
 
 func (m *Model) runStart(o engine.Options) tea.Cmd {
-	m.logOffset = 0
-	m.clearArchiveSearch()
+	m.logs.resetSession()
 	ctx, cancel := m.begin("Starting Xray…")
 	read := m.readVersion
 	return m.workers.track(func() tea.Msg {
@@ -174,7 +173,7 @@ func (m *Model) stop(quit bool) tea.Cmd {
 
 func (m *Model) quit() tea.Cmd {
 	m.updates.cancelCheck()
-	m.clearArchiveSearch()
+	m.logs.archive.clear()
 	m.clearPathCompletion()
 	m.quitting = true
 	if m.auth != nil {

@@ -43,9 +43,15 @@ func (m *Model) navigate(key string) bool {
 
 func (m *Model) navigationRows() int {
 	if m.page == Logs {
-		return max(1, m.height-13)
+		return m.logHeight()
 	}
 	return max(1, m.height-17)
+}
+
+func (m *Model) logHeight() int { return max(1, m.height-13) }
+
+func (m *Model) maxLogOffset() int {
+	return m.logs.maxOffset(m.snapshot, m.logWidth(), m.logHeight())
 }
 
 func (m *Model) logWidth() int {
@@ -63,9 +69,9 @@ func (m *Model) moveNavigation(delta int) {
 		pos := max(0, slices.Index(indices, m.cursor))
 		m.cursor = indices[min(len(indices)-1, max(0, pos+delta))]
 	case Logs:
-		m.logOffset = min(
-			max(0, len(m.logLines(m.logWidth()))-m.navigationRows()),
-			max(0, m.logOffset-delta),
+		m.logs.offset = min(
+			m.maxLogOffset(),
+			max(0, m.logs.offset-delta),
 		)
 	}
 }
@@ -83,9 +89,9 @@ func (m *Model) jumpNavigation(last bool) {
 			m.cursor = indices[len(indices)-1]
 		}
 	case Logs:
-		m.logOffset = 0
+		m.logs.offset = 0
 		if !last {
-			m.logOffset = max(0, len(m.logLines(m.logWidth()))-m.navigationRows())
+			m.logs.offset = m.maxLogOffset()
 		}
 	}
 }

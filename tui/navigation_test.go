@@ -107,26 +107,26 @@ func TestVimLogNavigation(t *testing.T) {
 	m.snapshot.Logs = make([]string, 100)
 	press(m, 'g')
 	press(m, 'g')
-	if m.logOffset != 81 {
-		t.Fatalf("gg should show a full first page, offset=%d", m.logOffset)
+	if m.logs.offset != 81 {
+		t.Fatalf("gg should show a full first page, offset=%d", m.logs.offset)
 	}
 	m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
-	if m.logOffset != 72 {
+	if m.logs.offset != 72 {
 		t.Fatal("ctrl+d did not move half page down")
 	}
 	m.Update(tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl})
-	if m.logOffset != 53 {
+	if m.logs.offset != 53 {
 		t.Fatal("ctrl+f did not move a full page down")
 	}
 	press(m, 'G')
-	if m.logOffset != 0 {
+	if m.logs.offset != 0 {
 		t.Fatal("G did not follow latest logs")
 	}
 	m.snapshot.Logs = nil
 	press(m, 'g')
 	press(m, 'g')
 	press(m, 'k')
-	if m.logOffset != 0 {
+	if m.logs.offset != 0 {
 		t.Fatal("empty logs scrolled out of bounds")
 	}
 }
@@ -140,8 +140,8 @@ func TestScrolledLogsHoldStillWhileStreaming(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.Update(tickMsg{})
 	press(m, 'k')
-	if m.logOffset != 1 {
-		t.Fatalf("k did not scroll up, offset=%d", m.logOffset)
+	if m.logs.offset != 1 {
+		t.Fatalf("k did not scroll up, offset=%d", m.logs.offset)
 	}
 	before := m.logBody(m.logWidth(), m.navigationRows()+1)
 	for i := range 10 {
@@ -149,14 +149,14 @@ func TestScrolledLogsHoldStillWhileStreaming(t *testing.T) {
 	}
 	backend.snapshot.LogCount += 10
 	m.Update(tickMsg{})
-	if m.logOffset != 11 {
-		t.Fatalf("offset should grow with 10 streamed rows, got %d", m.logOffset)
+	if m.logs.offset != 11 {
+		t.Fatalf("offset should grow with 10 streamed rows, got %d", m.logs.offset)
 	}
 	if after := m.logBody(m.logWidth(), m.navigationRows()+1); after != before {
 		t.Fatal("streaming logs moved the view the user is reading")
 	}
 	press(m, 'G')
-	if m.logOffset != 0 {
+	if m.logs.offset != 0 {
 		t.Fatal("G no longer returns to the live tail")
 	}
 }
@@ -168,7 +168,7 @@ func TestLiveLogsKeepFollowingTail(t *testing.T) {
 	backend.snapshot.Logs = append(backend.snapshot.Logs, "tail entry")
 	backend.snapshot.LogCount++
 	m.Update(tickMsg{})
-	if m.logOffset != 0 {
+	if m.logs.offset != 0 {
 		t.Fatal("live view should stay at the tail")
 	}
 	if !strings.Contains(m.logBody(m.logWidth(), m.navigationRows()+1), "tail entry") {
@@ -195,10 +195,10 @@ func TestScrolledLogsStayVisibleAfterBufferEviction(t *testing.T) {
 			m.refreshSnapshot()
 			body := m.logBody(m.logWidth(), m.navigationRows()+1)
 			if !strings.Contains(body, fmt.Sprintf("line %04d", added)) {
-				t.Fatalf("oldest retained page is not visible: offset=%d", m.logOffset)
+				t.Fatalf("oldest retained page is not visible: offset=%d", m.logs.offset)
 			}
 			press(m, 'G')
-			if m.logOffset != 0 ||
+			if m.logs.offset != 0 ||
 				!strings.Contains(
 					m.logBody(m.logWidth(), m.navigationRows()+1),
 					fmt.Sprintf("line %04d", 399+added),
@@ -222,8 +222,8 @@ func TestScrolledLogsCountWrappedRows(t *testing.T) {
 	backend.snapshot.Logs = append(backend.snapshot.Logs, strings.Repeat("x", 100))
 	backend.snapshot.LogCount++
 	m.Update(tickMsg{})
-	if m.logOffset != 4 {
-		t.Fatalf("wrapped line should add 3 rows, got offset %d", m.logOffset)
+	if m.logs.offset != 4 {
+		t.Fatalf("wrapped line should add 3 rows, got offset %d", m.logs.offset)
 	}
 }
 

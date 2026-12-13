@@ -211,7 +211,7 @@ func (m *Model) sessionResult(msg sessionMsg) tea.Cmd {
 // Clear the running details on both an explicit stop and an unexpected exit.
 func (m *Model) refreshSnapshot() {
 	m.snapshot = m.backend.Snapshot()
-	m.refreshLogPin()
+	m.logs.observe(m.snapshot, m.logWidth(), m.logHeight())
 	if m.snapshot.State != session.Stopped && m.snapshot.State != session.Failed {
 		return
 	}

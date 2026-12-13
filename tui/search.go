@@ -27,7 +27,7 @@ func (m *Model) startSearch() tea.Cmd {
 	previous := m.profileFilter
 	if m.page == Logs {
 		input.Placeholder = "Search current session logs"
-		previous = m.logFilter
+		previous = m.logs.filter
 	}
 	input.CharLimit = 200
 	input.SetWidth(max(12, m.width-8))
@@ -37,10 +37,10 @@ func (m *Model) startSearch() tea.Cmd {
 		page:     m.page,
 		previous: previous,
 		cursor:   m.cursor,
-		offset:   m.logOffset,
-		skip:     m.logSearch.result.Skip,
-		before:   m.logSearch.result.Before,
-		count:    m.logSearch.count,
+		offset:   m.logs.offset,
+		skip:     m.logs.archive.result.Skip,
+		before:   m.logs.archive.result.Before,
+		count:    m.logs.archive.count,
 	}
 	m.pendingG = false
 	return m.search.input.Focus()
@@ -63,7 +63,7 @@ func (m *Model) updateSearch(msg tea.Msg) tea.Cmd {
 			}
 			changed := m.search.edited
 			if m.search.page == Logs {
-				m.logFilter, m.logOffset = m.search.previous, m.search.offset
+				m.logs.filter, m.logs.offset = m.search.previous, m.search.offset
 			} else {
 				m.profileFilter, m.cursor = m.search.previous, m.search.cursor
 				m.ensureProfileCursor()
@@ -83,9 +83,9 @@ func (m *Model) updateSearch(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	m.search.input, cmd = m.search.input.Update(msg)
 	if m.search.page == Logs {
-		if value := m.search.input.Value(); value != m.logFilter {
+		if value := m.search.input.Value(); value != m.logs.filter {
 			m.search.edited = true
-			m.logFilter, m.logOffset = value, 0
+			m.logs.filter, m.logs.offset = value, 0
 			return tea.Batch(cmd, m.searchArchive(0))
 		}
 	} else {
