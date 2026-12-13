@@ -185,25 +185,35 @@ func (m *Model) chooseChannel(channel string) tea.Cmd {
 		return nil
 	}
 	m.updates.reset()
-	m.busy, m.bad = true, false
-	m.busyLabel, m.notice = "", ""
+	ctx, cancel := m.begin("")
 	m.updates.pendingChannel = channel
 	c, path := m.config, m.path
 	c.CoreUpdateChannel = channel
 	return m.workers.track(func() tea.Msg {
+		defer cancel()
+		if err := ctx.Err(); err != nil {
+			return channelSavedMsg{channel, err}
+		}
 		return channelSavedMsg{channel, settings.Save(path, c)}
 	})
 }
 
+func (m *Model) finishChannelSave(msg channelSavedMsg) {
+	m.updates.pendingChannel = ""
+	m.finishWork()
+	if msg.err == nil {
+		m.config.CoreUpdateChannel = msg.channel
+	}
+}
+
 func (m *Model) channelSaved(msg channelSavedMsg) tea.Cmd {
 	want := m.updates.pendingChannel
-	m.updates.pendingChannel, m.busy = "", false
+	m.finishChannelSave(msg)
 	if msg.err != nil {
 		m.updates.checkAfterSave = false
 		m.bad, m.notice = true, "Cannot save update channel: "+msg.err.Error()
 		return nil
 	}
-	m.config.CoreUpdateChannel = msg.channel
 	if want != msg.channel {
 		return m.chooseChannel(want)
 	}

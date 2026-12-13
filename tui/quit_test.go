@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/dalugm/veer/session"
+	"github.com/dalugm/veer/settings"
 )
 
 func TestQuitFailurePreservesRestorationRetry(t *testing.T) {
@@ -66,6 +67,55 @@ func TestQuitWaitsForItsOwnStopResult(t *testing.T) {
 	}
 	if _, cmd := m.Update(quit()); cmd == nil {
 		t.Fatal("quit did not complete after the shutdown result")
+	}
+}
+
+func TestFailedQuitReconcilesChannelSave(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		saved      bool
+	}{
+		{name: "queued", want: "stable"},
+		{name: "written", want: "preview", saved: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, b := restartModel(t)
+			m.config.Profiles[0].Name = "Home"
+			b.state, b.cleanupPending, b.stopErr = session.Failed, true, context.DeadlineExceeded
+			save := m.chooseChannel("preview")
+			m.updateKey("r")
+			var result tea.Msg
+			if tc.saved {
+				result = save()
+			}
+			if m.quit() != nil {
+				t.Fatal("quit closed the worker queue before receiving the pending save")
+			}
+			if !tc.saved {
+				result = save()
+			}
+			_, quit := m.Update(result)
+			if quit == nil {
+				t.Fatal("quit never attempted cleanup")
+			}
+			m.Update(quit())
+			if b.stops != 1 || m.quitting || m.busy || !m.bad {
+				t.Fatal("failed quit did not return to cleanup retry")
+			}
+			if m.updates.pendingChannel != "" || m.updates.checkAfterSave || m.updates.checking() ||
+				m.config.CoreUpdateChannel != tc.want {
+				t.Fatal("failed quit left an unfinished channel save or a queued update check")
+			}
+			disk, err := settings.Load(m.path)
+			if err != nil || disk.CoreUpdateChannel != tc.want {
+				t.Fatalf(
+					"saved channel = %q, want %q, err = %v",
+					disk.CoreUpdateChannel,
+					tc.want,
+					err,
+				)
+			}
+		})
 	}
 }
 

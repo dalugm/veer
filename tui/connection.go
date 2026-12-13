@@ -177,6 +177,7 @@ func (m *Model) stop() tea.Cmd {
 
 func (m *Model) quit() tea.Cmd {
 	m.updates.cancelCheck()
+	m.updates.checkAfterSave = false
 	m.logs.archive.clear()
 	m.clearPathCompletion()
 	m.quitting = true
@@ -185,6 +186,11 @@ func (m *Model) quit() tea.Cmd {
 	}
 	if m.cancelWork != nil {
 		m.cancelWork()
+	}
+	// Consume an outstanding channel write before closing the worker queue.
+	// If cleanup fails, the UI must resume with the preference saved on disk.
+	if m.updates.pendingChannel != "" {
+		return nil
 	}
 	return m.stop()
 }

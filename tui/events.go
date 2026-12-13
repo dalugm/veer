@@ -9,13 +9,16 @@ import (
 // Update handles terminal input and asynchronous results.
 func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if m.quitting {
-		if _, ok := message.(tickMsg); ok {
+		switch msg := message.(type) {
+		case tickMsg:
 			m.phase++
 			m.refreshSnapshot()
 			return m, tick()
-		}
-		if result, ok := message.(quitMsg); ok {
-			return m, m.quitResult(result)
+		case channelSavedMsg:
+			m.finishChannelSave(msg)
+			return m, m.stop()
+		case quitMsg:
+			return m, m.quitResult(msg)
 		}
 		return m, nil
 	}
