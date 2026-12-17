@@ -1,16 +1,15 @@
 package engine
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"math"
-	"os/exec"
-	"strconv"
+	"net/http"
 	"strings"
 	"time"
+
+	"connectrpc.com/connect"
+	"github.com/dalugm/veer/engine/internal/stats"
 )
 
 // Traffic is a timestamped cumulative byte count across Xray outbounds.
@@ -19,98 +18,71 @@ type Traffic struct {
 	At               time.Time
 }
 
-// SampleTraffic queries the core's loopback API without resetting its counters.
-func SampleTraffic(ctx context.Context, binary, address string) (Traffic, error) {
+const queryStatsPath = "/xray.app.stats.command.StatsService/QueryStats"
+
+// TrafficClient owns the loopback HTTP/2 transport for one Xray session.
+type TrafficClient struct {
+	transport *http.Transport
+	query     *connect.Client[stats.QueryStatsRequest, stats.QueryStatsResponse]
+}
+
+// NewTrafficClient creates a sampler for a numeric loopback address.
+func NewTrafficClient(address string) (*TrafficClient, error) {
+	if !loopbackStatsAddress(address) {
+		return nil, errors.New("expected a loopback Xray statistics address")
+	}
+	var protocols http.Protocols
+	protocols.SetUnencryptedHTTP2(true)
+	transport := &http.Transport{Protocols: &protocols, DisableCompression: true}
+	client := &http.Client{
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	query := connect.NewClient[stats.QueryStatsRequest, stats.QueryStatsResponse](
+		client,
+		"http://"+address+queryStatsPath,
+		connect.WithGRPC(),
+		connect.WithReadMaxBytes(1<<20),
+	)
+	return &TrafficClient{transport: transport, query: query}, nil
+}
+
+// Close releases the transport after sampling stops.
+func (c *TrafficClient) Close() { c.transport.CloseIdleConnections() }
+
+// Sample reads cumulative counters without resetting other API consumers' totals.
+func (c *TrafficClient) Sample(ctx context.Context) (Traffic, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(
+	response, err := c.query.CallUnary(
 		ctx,
-		binary,
-		"api",
-		"statsquery",
-		"--server="+address,
-		"-timeout",
-		"2",
-		"-pattern",
-		"outbound>>>",
+		connect.NewRequest(&stats.QueryStatsRequest{Pattern: "outbound>>>"}),
 	)
-	hideQueryWindow(cmd)
-	output := &boundedOutput{remaining: 1 << 20}
-	cmd.Stdout = output
-	cmd.Stderr = io.Discard
-	cmd.WaitDelay = 100 * time.Millisecond
-	if err := cmd.Run(); err != nil {
+	if err != nil {
+		if ctx.Err() != nil {
+			return Traffic{}, ctx.Err()
+		}
 		return Traffic{}, errors.New("Xray traffic statistics unavailable")
 	}
-	if output.exceeded {
-		return Traffic{}, errors.New("Xray traffic statistics response too large")
-	}
-	traffic, err := parseTraffic(output.Bytes())
-	if err != nil {
-		return Traffic{}, errors.New("invalid Xray traffic statistics response")
-	}
-	traffic.At = time.Now()
-	return traffic, nil
-}
-
-type boundedOutput struct {
-	bytes.Buffer
-	remaining int
-	exceeded  bool
-}
-
-func (b *boundedOutput) Write(p []byte) (int, error) {
-	n := len(p)
-	if n > b.remaining {
-		b.exceeded = true
-		p = p[:b.remaining]
-	}
-	_, _ = b.Buffer.Write(p)
-	b.remaining -= len(p)
-	return n, nil
-}
-
-func parseTraffic(data []byte) (Traffic, error) {
-	var response struct {
-		Stat []struct {
-			Name  string          `json:"name"`
-			Value json.RawMessage `json:"value"`
-		} `json:"stat"`
-	}
-	if err := json.Unmarshal(data, &response); err != nil {
-		return Traffic{}, err
-	}
-	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
-		return Traffic{}, errors.New("null statistics")
-	}
-	result := Traffic{}
-	for _, stat := range response.Stat {
+	result := Traffic{At: time.Now()}
+	for _, stat := range response.Msg.Stat {
 		parts := strings.Split(stat.Name, ">>>")
-		if len(parts) != 4 || parts[0] != "outbound" || parts[1] == "" || parts[2] != "traffic" ||
-			(parts[3] != "uplink" && parts[3] != "downlink") {
+		if len(parts) != 4 || parts[0] != "outbound" || parts[1] == "" || parts[2] != "traffic" {
 			continue
 		}
-		number := string(stat.Value)
-		if len(number) > 0 && number[0] == '"' {
-			if err := json.Unmarshal(stat.Value, &number); err != nil {
-				return Traffic{}, err
-			}
-		}
-		if number == "" {
-			number = "0"
-		} // ProtoJSON may omit zero values.
-		value, err := strconv.ParseUint(number, 10, 64)
-		if err != nil {
-			return Traffic{}, err
-		}
-		target := &result.Upload
-		if parts[3] == "downlink" {
+		var target *uint64
+		switch parts[3] {
+		case "uplink":
+			target = &result.Upload
+		case "downlink":
 			target = &result.Download
+		default:
+			continue
 		}
-		if value > math.MaxUint64-*target {
-			return Traffic{}, errors.New("counter overflow")
+		if stat.Value < 0 || uint64(stat.Value) > math.MaxUint64-*target {
+			return Traffic{}, errors.New("invalid Xray traffic counter")
 		}
-		*target += value
+		*target += uint64(stat.Value)
 	}
 	return result, nil
 }

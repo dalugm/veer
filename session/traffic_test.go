@@ -168,7 +168,7 @@ func (e trafficEngine) Prepare(o engine.Options) (engine.Plan, error) {
 func TestTrafficSamplerStopsBeforeSessionFinishes(t *testing.T) {
 	c := New(trafficEngine{fakeEngine{"run"}})
 	entered, finished := make(chan struct{}), make(chan struct{})
-	c.sampleTraffic = func(ctx context.Context, _, _ string) (engine.Traffic, error) {
+	c.sampleTraffic = func(_ *engine.TrafficClient, ctx context.Context) (engine.Traffic, error) {
 		close(entered)
 		<-ctx.Done()
 		close(finished)

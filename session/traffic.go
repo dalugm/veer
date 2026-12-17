@@ -13,13 +13,21 @@ func (c *Controller) pollTraffic(ctx context.Context, plan engine.Plan) {
 	if plan.StatsAddress == "" {
 		return
 	}
+	client, err := engine.NewTrafficClient(plan.StatsAddress)
+	if err != nil {
+		c.mu.Lock()
+		c.snapshot.TrafficError = err.Error()
+		c.mu.Unlock()
+		return
+	}
+	defer client.Close()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		if ctx.Err() != nil {
 			return
 		}
-		sample, err := c.sampleTraffic(ctx, plan.Binary, plan.StatsAddress)
+		sample, err := c.sampleTraffic(client, ctx)
 		if ctx.Err() != nil {
 			return
 		}

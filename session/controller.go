@@ -62,7 +62,7 @@ type Controller struct {
 	prepareDNS    func(context.Context, []string, string) (network.DNSChange, error)
 	prepareProxy  func(context.Context, string, string) (network.ProxyChange, error)
 	prepareTUN    func(string) (func(context.Context) error, error)
-	sampleTraffic func(context.Context, string, string) (engine.Traffic, error)
+	sampleTraffic func(*engine.TrafficClient, context.Context) (engine.Traffic, error)
 	mu            sync.Mutex
 	adapter       Adapter
 	snapshot      Snapshot
@@ -77,7 +77,7 @@ func New(a Adapter, options ...Option) *Controller {
 		prepareDNS:    network.PrepareDNS,
 		prepareProxy:  network.PrepareProxy,
 		prepareTUN:    prepareTUN,
-		sampleTraffic: engine.SampleTraffic,
+		sampleTraffic: (*engine.TrafficClient).Sample,
 		adapter:       a,
 		snapshot:      Snapshot{State: Stopped},
 	}

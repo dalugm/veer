@@ -3,14 +3,19 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
+	"github.com/dalugm/veer/engine/internal/stats"
 )
 
 func TestRuntimeConfigPreservesOriginalAndMergesStats(t *testing.T) {
@@ -105,69 +110,93 @@ func TestRuntimeConfigPreservesOriginalAndMergesStats(t *testing.T) {
 	}
 }
 
-func TestSampleTrafficSubprocess(t *testing.T) {
-	binary, _ := os.Executable()
-	t.Setenv("VEER_STATS_HELPER", "1")
-	for _, tc := range []struct {
-		name             string
-		upload, download uint64
-		bad              bool
-	}{
-		{"success", 9007199254740993, 23, false}, {"malformed", 0, 0, true}, {"error", 0, 0, true}, {"negative", 0, 0, true}, {"oversized", 0, 0, true}, {"timeout", 0, 0, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			timeout := 3 * time.Second
-			if tc.name == "timeout" {
-				timeout = 150 * time.Millisecond
-			}
-			ctx, cancel := context.WithTimeout(t.Context(), timeout)
-			defer cancel()
-			result, err := SampleTraffic(ctx, binary, tc.name)
-			if (err != nil) != tc.bad {
-				t.Fatalf("result=%#v err=%v", result, err)
-			}
-			if err != nil && strings.Contains(err.Error(), "secret") {
-				t.Fatalf("unsafe error %v", err)
-			}
-			if !tc.bad &&
-				(result.Upload != tc.upload || result.Download != tc.download || result.At.IsZero()) {
-				t.Fatalf("result %#v", result)
-			}
-		})
+func TestTrafficClientRejectsNonLoopback(t *testing.T) {
+	for _, address := range []string{"192.0.2.1:8080", "localhost:80", "[::]:80", "127.0.0.1:0"} {
+		if _, err := NewTrafficClient(address); err == nil {
+			t.Errorf("accepted %s", address)
+		}
 	}
 }
 
-func init() {
-	if os.Getenv("VEER_STATS_HELPER") != "1" {
-		return
+func TestTrafficClient(t *testing.T) {
+	const up = "outbound>>>proxy>>>traffic>>>uplink"
+	for _, name := range []string{"success", "error", "negative", "overflow", "oversized", "timeout"} {
+		t.Run(name, func(t *testing.T) {
+			peers := make(chan string, 2)
+			handler := connect.NewUnaryHandler(
+				queryStatsPath,
+				func(ctx context.Context, req *connect.Request[stats.QueryStatsRequest]) (*connect.Response[stats.QueryStatsResponse], error) {
+					if req.Msg.Pattern != "outbound>>>" || req.Msg.Reset_ ||
+						req.Peer().Protocol != connect.ProtocolGRPC {
+						return nil, errors.New("unexpected query")
+					}
+					peers <- req.Peer().Addr
+					values := []*stats.Stat{
+						{Name: up, Value: 9007199254740993},
+						{Name: "outbound>>>proxy>>>traffic>>>downlink", Value: 20},
+						{Name: "outbound>>>direct>>>traffic>>>downlink", Value: 3},
+						{Name: "inbound>>>socks>>>traffic>>>uplink", Value: 999},
+					}
+					switch name {
+					case "error":
+						return nil, errors.New("secret")
+					case "negative":
+						values[0].Value = -1
+					case "overflow":
+						values = append(
+							values,
+							&stats.Stat{Name: up, Value: 1<<63 - 1},
+							&stats.Stat{Name: up, Value: 1<<63 - 1},
+						)
+					case "oversized":
+						values[0].Name = strings.Repeat("x", 2<<20)
+					case "timeout":
+						<-ctx.Done()
+						return nil, ctx.Err()
+					}
+					return connect.NewResponse(&stats.QueryStatsResponse{Stat: values}), nil
+				},
+			)
+			mux := http.NewServeMux()
+			mux.Handle(queryStatsPath, handler)
+			server := httptest.NewUnstartedServer(mux)
+			server.Config.Protocols = new(http.Protocols)
+			server.Config.Protocols.SetUnencryptedHTTP2(true)
+			server.Start()
+			defer server.Close()
+			client, err := NewTrafficClient(server.Listener.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			ctx := t.Context()
+			if name == "timeout" {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 150*time.Millisecond)
+				defer cancel()
+			}
+			result, err := client.Sample(ctx)
+			if name != "success" {
+				if err == nil || strings.Contains(err.Error(), "secret") {
+					t.Fatalf("unexpected error %v", err)
+				}
+				if name == "timeout" && !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err != nil || result.Upload != 9007199254740993 || result.Download != 23 ||
+				result.At.IsZero() {
+				t.Fatalf("result=%+v err=%v", result, err)
+			}
+			if _, err := client.Sample(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if first := <-peers; first != <-peers {
+				t.Fatal("did not reuse connection")
+			}
+		})
 	}
-	if len(os.Args) != 8 || os.Args[1] != "api" || os.Args[2] != "statsquery" ||
-		os.Args[4] != "-timeout" ||
-		os.Args[5] != "2" ||
-		os.Args[6] != "-pattern" ||
-		os.Args[7] != "outbound>>>" {
-		os.Exit(4)
-	}
-	switch strings.TrimPrefix(os.Args[3], "--server=") {
-	case "success":
-		fmt.Print(
-			`{"stat":[{"name":"outbound>>>proxy>>>traffic>>>uplink","value":"9007199254740993"},{"name":"outbound>>>proxy>>>traffic>>>downlink","value":20},{"name":"outbound>>>direct>>>traffic>>>downlink","value":"3"},{"name":"inbound>>>socks>>>traffic>>>uplink","value":"999"}]}`,
-		)
-	case "malformed":
-		fmt.Print("secret invalid json")
-	case "error":
-		fmt.Fprint(os.Stderr, "secret error")
-		os.Exit(3)
-	case "negative":
-		fmt.Print(`{"stat":[{"name":"outbound>>>proxy>>>traffic>>>uplink","value":"-1"}]}`)
-	case "oversized":
-		fmt.Print(strings.Repeat("x", 2<<20))
-	case "timeout":
-		time.Sleep(10 * time.Second)
-	default:
-		os.Exit(4)
-	}
-	os.Exit(0)
 }
 
 func TestStatsConfigRejectsNullOutbound(t *testing.T) {

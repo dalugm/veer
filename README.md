@@ -194,7 +194,8 @@ for its currently visible samples. Waiting, unavailable and stale
 statistics are distinct from zero traffic. Counters include direct
 Xray outbounds; they do not represent whole-machine traffic.
 
-Traffic sampling requires Xray's `api statsquery` command and
+Traffic sampling reuses a loopback gRPC connection to Xray's
+`StatsService` for each session. It requires
 simplified API listener support (Xray 1.8.12+). Veer enables
 statistics in a private temporary runtime configuration, preserves the
 original profile, and removes the temporary file on
