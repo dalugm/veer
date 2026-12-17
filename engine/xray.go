@@ -51,7 +51,15 @@ type Xray struct{}
 
 // Prepare validates options and builds the native Xray command plan.
 func (Xray) Prepare(o Options) (Plan, error) {
-	info, err := Inspect(o.Config)
+	data, err := readConfig(o.Config)
+	if err != nil {
+		return Plan{}, err
+	}
+	return preparePlan(o, data)
+}
+
+func preparePlan(o Options, data []byte) (Plan, error) {
+	info, err := inspectConfig(o.Config, data)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -85,20 +93,32 @@ func (Xray) Prepare(o Options) (Plan, error) {
 	}, nil
 }
 
-// Inspect reads a native Xray JSON file and identifies its inbound requirements.
-func Inspect(path string) (Info, error) {
+func readConfig(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return Info{}, fmt.Errorf("open config: %w", err)
+		return nil, fmt.Errorf("open config: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, 8<<20+1))
 	if err != nil {
-		return Info{}, err
+		return nil, err
 	}
 	if len(data) > 8<<20 {
-		return Info{}, errors.New("config exceeds 8 MiB")
+		return nil, errors.New("config exceeds 8 MiB")
 	}
+	return data, nil
+}
+
+// Inspect reads a native Xray JSON file and identifies its inbound requirements.
+func Inspect(path string) (Info, error) {
+	data, err := readConfig(path)
+	if err != nil {
+		return Info{}, err
+	}
+	return inspectConfig(path, data)
+}
+
+func inspectConfig(path string, data []byte) (Info, error) {
 	var doc struct {
 		DNS struct {
 			Script string `json:"script"`

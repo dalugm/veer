@@ -159,10 +159,10 @@ func TestDNSApplyFailureStopsCoreAndRestores(t *testing.T) {
 
 type trafficEngine struct{ fakeEngine }
 
-func (e trafficEngine) Prepare(o engine.Options) (engine.Plan, error) {
-	p, err := e.fakeEngine.Prepare(o)
+func (e trafficEngine) PrepareRuntime(o engine.Options) (engine.Plan, func() error, error) {
+	p, cleanup, err := e.fakeEngine.PrepareRuntime(o)
 	p.StatsAddress = "127.0.0.1:1"
-	return p, err
+	return p, cleanup, err
 }
 
 func TestTrafficSamplerStopsBeforeSessionFinishes(t *testing.T) {

@@ -21,11 +21,7 @@ func TestRuntimeLuaPathsRemainRelativeToProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := (Xray{}).Prepare(Options{Binary: binary, Config: path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, cleanup, err := (Xray{}).PrepareRuntime(plan)
+	plan, cleanup, err := (Xray{}).PrepareRuntime(Options{Binary: binary, Config: path})
 	if err != nil {
 		t.Fatal(err)
 	}

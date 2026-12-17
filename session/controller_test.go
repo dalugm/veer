@@ -17,7 +17,7 @@ import (
 
 type fakeEngine struct{ mode string }
 
-func (f fakeEngine) Prepare(engine.Options) (engine.Plan, error) {
+func (f fakeEngine) PrepareRuntime(engine.Options) (engine.Plan, func() error, error) {
 	exe, _ := os.Executable()
 	return engine.Plan{
 		Info:      engine.Info{TUN: true},
@@ -25,7 +25,7 @@ func (f fakeEngine) Prepare(engine.Options) (engine.Plan, error) {
 		Args:      []string{"-test.run=TestCoreProcess", "--", f.mode},
 		CheckArgs: []string{"-test.run=TestCoreProcess", "--", "check"},
 		Env:       []string{"VEER_TEST_CORE=1"},
-	}, nil
+	}, func() error { return nil }, nil
 }
 
 func TestCoreProcess(t *testing.T) {

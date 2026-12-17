@@ -32,7 +32,7 @@ func TestRuntimeConfigPreservesOriginalAndMergesStats(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := append([]string(nil), plan.Args...)
-			runtime, cleanup, err := (Xray{}).PrepareRuntime(plan)
+			runtime, cleanup, err := (Xray{}).PrepareRuntime(Options{Binary: binary, Config: path})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -200,7 +200,11 @@ func TestTrafficClient(t *testing.T) {
 }
 
 func TestStatsConfigRejectsNullOutbound(t *testing.T) {
-	if _, err := statsConfig([]byte(`{"outbounds":[null]}`), "127.0.0.1:1"); err == nil {
+	if _, err := statsConfig(
+		rawObject{"outbounds": json.RawMessage("[null]")},
+		rawObject{},
+		"127.0.0.1:1",
+	); err == nil {
 		t.Fatal("accepted null outbound")
 	}
 }
@@ -209,13 +213,15 @@ func TestRuntimeCleanupReportsRemovalFailure(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	if err := os.WriteFile(
 		path,
-		[]byte(`{"inbounds":[],"outbounds":[{"protocol":"freedom"}]}`),
+		[]byte(
+			`{"inbounds":[{"protocol":"mixed","port":10808}],"outbounds":[{"protocol":"freedom"}]}`,
+		),
 		0o600,
 	); err != nil {
 		t.Fatal(err)
 	}
-	plan := Plan{Args: []string{"run", "-c", path}, CheckArgs: []string{"run", "-test", "-c", path}}
-	runtime, cleanup, err := (Xray{}).PrepareRuntime(plan)
+	binary, _ := os.Executable()
+	runtime, cleanup, err := (Xray{}).PrepareRuntime(Options{Binary: binary, Config: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,12 +242,15 @@ func TestRuntimeCleanupReportsRemovalFailure(t *testing.T) {
 }
 
 func TestStatsConfigGeneratesNoncollidingAPITag(t *testing.T) {
-	data, err := statsConfig(
+	input, err := object(
 		[]byte(
 			`{"inbounds":[{"tag":"veer-api-1"}],"outbounds":[{"tag":"veer-api-2","protocol":"freedom"}]}`,
 		),
-		"127.0.0.1:1234",
 	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := statsConfig(input, rawObject{}, "127.0.0.1:1234")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,15 +267,12 @@ func TestRuntimePreservesExistingAPIListen(t *testing.T) {
 	for _, address := range []string{"127.0.0.1:32123", "[::1]:32123", "0.0.0.0:32123", "192.0.2.1:32123"} {
 		t.Run(address, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.json")
-			original := `{"api":{"tag":"api","listen":"` + address + `","services":["HandlerService"]},"outbounds":[{"protocol":"freedom"}]}`
+			original := `{"inbounds":[{"protocol":"mixed","port":10808}],"api":{"tag":"api","listen":"` + address + `","services":["HandlerService"]},"outbounds":[{"protocol":"freedom"}]}`
 			if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			plan := Plan{
-				Args:      []string{"run", "-c", path},
-				CheckArgs: []string{"run", "-test", "-c", path},
-			}
-			runtime, cleanup, err := (Xray{}).PrepareRuntime(plan)
+			binary, _ := os.Executable()
+			runtime, cleanup, err := (Xray{}).PrepareRuntime(Options{Binary: binary, Config: path})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -299,16 +305,20 @@ func TestRuntimePreservesExistingAPIListen(t *testing.T) {
 
 func TestRuntimePreservesLegacyRoutedAPI(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
-	original := `{"api":{"tag":"legacy-api","services":["HandlerService"]},"routing":{"rules":[{"inboundTag":["api-in"],"outboundTag":"legacy-api"}]},"outbounds":[{"protocol":"freedom"}]}`
+	original := `{"inbounds":[{"protocol":"mixed","port":10808}],"api":{"tag":"legacy-api","services":["HandlerService"]},"routing":{"rules":[{"inboundTag":["api-in"],"outboundTag":"legacy-api"}]},"outbounds":[{"protocol":"freedom"}]}`
 	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	plan := Plan{Args: []string{"run", "-c", path}, CheckArgs: []string{"run", "-test", "-c", path}}
-	runtime, cleanup, err := (Xray{}).PrepareRuntime(plan)
+	binary, _ := os.Executable()
+	runtime, cleanup, err := (Xray{}).PrepareRuntime(Options{Binary: binary, Config: path})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := cleanup(); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := (Xray{}).Prepare(Options{Binary: binary, Config: path})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(runtime, plan) {

@@ -16,12 +16,12 @@ import (
 
 type fileLogEngine struct{ path string }
 
-func (e fileLogEngine) Prepare(o engine.Options) (engine.Plan, error) {
-	p, err := (fakeEngine{"run"}).Prepare(o)
+func (e fileLogEngine) PrepareRuntime(o engine.Options) (engine.Plan, func() error, error) {
+	p, cleanup, err := (fakeEngine{"run"}).PrepareRuntime(o)
 	p.Info = engine.Info{LogFiles: []engine.LogFile{{Path: e.path, Source: "error"}}}
 	p.Args = []string{"-test.run=TestFileLoggingChild"}
 	p.Env = append(p.Env, "VEER_TEST_FILE_LOG="+e.path)
-	return p, err
+	return p, cleanup, err
 }
 
 func TestFileLoggingChild(t *testing.T) {

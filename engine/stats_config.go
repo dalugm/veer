@@ -20,15 +20,7 @@ func object(data json.RawMessage) (rawObject, error) {
 	return value, nil
 }
 
-func statsConfig(data []byte, address string) ([]byte, error) {
-	doc, err := object(data)
-	if err != nil {
-		return nil, err
-	}
-	api, err := object(doc["api"])
-	if err != nil {
-		return nil, err
-	}
+func statsConfig(doc, api rawObject, address string) ([]byte, error) {
 	var services []string
 	if len(api["services"]) > 0 {
 		if err := json.Unmarshal(api["services"], &services); err != nil {
@@ -40,7 +32,6 @@ func statsConfig(data []byte, address string) ([]byte, error) {
 	}
 	api["services"], _ = json.Marshal(services)
 	api["listen"], _ = json.Marshal(address)
-	doc["api"], _ = json.Marshal(api)
 	policy, err := object(doc["policy"])
 	if err != nil {
 		return nil, err
@@ -61,18 +52,29 @@ func statsConfig(data []byte, address string) ([]byte, error) {
 	if err := json.Unmarshal(doc["outbounds"], &outbounds); err != nil {
 		return nil, err
 	}
-	for _, key := range []string{"inbounds", "outbounds"} {
-		var entries []rawObject
-		if len(doc[key]) > 0 {
-			if err := json.Unmarshal(doc[key], &entries); err != nil {
+	var inbounds []struct{ Tag string }
+	if len(doc["inbounds"]) > 0 {
+		if err := json.Unmarshal(doc["inbounds"], &inbounds); err != nil {
+			return nil, err
+		}
+	}
+	for _, in := range inbounds {
+		used[in.Tag] = true
+	}
+	var untagged []rawObject
+	for _, out := range outbounds {
+		if out == nil {
+			return nil, errors.New("null outbound")
+		}
+		var tag string
+		if len(out["tag"]) > 0 {
+			if err := json.Unmarshal(out["tag"], &tag); err != nil {
 				return nil, err
 			}
 		}
-		for _, entry := range entries {
-			var tag string
-			if err := json.Unmarshal(entry["tag"], &tag); len(entry["tag"]) > 0 && err != nil {
-				return nil, err
-			}
+		if tag == "" {
+			untagged = append(untagged, out)
+		} else {
 			used[tag] = true
 		}
 	}
@@ -86,19 +88,12 @@ func statsConfig(data []byte, address string) ([]byte, error) {
 			}
 		}
 		api["tag"], _ = json.Marshal(apiTag)
-		doc["api"], _ = json.Marshal(api)
 	}
+	doc["api"], _ = json.Marshal(api)
 	used[apiTag] = true
 	next := 1
-	for _, out := range outbounds {
-		if out == nil {
-			return nil, errors.New("null outbound")
-		}
+	for _, out := range untagged {
 		var tag string
-		_ = json.Unmarshal(out["tag"], &tag)
-		if tag != "" {
-			continue
-		}
 		for {
 			tag = "veer-outbound-" + strconv.Itoa(next)
 			next++
@@ -109,6 +104,8 @@ func statsConfig(data []byte, address string) ([]byte, error) {
 		used[tag] = true
 		out["tag"], _ = json.Marshal(tag)
 	}
-	doc["outbounds"], _ = json.Marshal(outbounds)
+	if len(untagged) > 0 {
+		doc["outbounds"], _ = json.Marshal(outbounds)
+	}
 	return json.Marshal(doc)
 }

@@ -13,7 +13,7 @@ import (
 
 type proxyEngine struct{ info engine.Info }
 
-func (e proxyEngine) Prepare(engine.Options) (engine.Plan, error) {
+func (e proxyEngine) PrepareRuntime(engine.Options) (engine.Plan, func() error, error) {
 	exe, _ := os.Executable()
 	return engine.Plan{
 		Info:      e.info,
@@ -21,7 +21,7 @@ func (e proxyEngine) Prepare(engine.Options) (engine.Plan, error) {
 		Args:      []string{"-test.run=TestCoreProcess", "--", "run"},
 		CheckArgs: []string{"-test.run=TestCoreProcess", "--", "check"},
 		Env:       []string{"VEER_TEST_CORE=1"},
-	}, nil
+	}, func() error { return nil }, nil
 }
 
 func newFakeController(t *testing.T, info engine.Info) *Controller {

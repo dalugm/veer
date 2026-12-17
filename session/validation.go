@@ -21,11 +21,7 @@ func Preflight(ctx context.Context, options engine.Options) (engine.Info, error)
 		return engine.Info{}, err
 	}
 	core := engine.Xray{}
-	plan, err := core.Prepare(options)
-	if err != nil {
-		return engine.Info{}, err
-	}
-	plan, cleanup, err := core.PrepareRuntime(plan)
+	plan, cleanup, err := core.PrepareRuntime(options)
 	if err != nil {
 		return engine.Info{}, err
 	}

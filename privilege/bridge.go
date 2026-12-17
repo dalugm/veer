@@ -52,12 +52,6 @@ func (m *Manager) Stop(ctx context.Context) error {
 	return b.Stop(ctx)
 }
 
-// NeedsElevation reports whether a configuration needs privileges absent from this process.
-func NeedsElevation(o engine.Options) (bool, error) {
-	info, err := engine.Inspect(o.Config)
-	return info.TUN && !Elevated(), err
-}
-
 // Start starts a session with the privileges required by its configuration.
 func (m *Manager) Start(ctx context.Context, o engine.Options) error {
 	m.mu.Lock()
@@ -74,16 +68,13 @@ func (m *Manager) Start(ctx context.Context, o engine.Options) error {
 	m.starting = true
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); m.starting = false; m.mu.Unlock() }()
-	elevated, err := NeedsElevation(o)
+	plan, err := (engine.Xray{}).Prepare(o)
 	if err != nil {
 		return err
 	}
+	elevated := plan.Info.TUN && !Elevated()
 	var b Backend
 	if elevated {
-		plan, err := (engine.Xray{}).Prepare(o)
-		if err != nil {
-			return err
-		}
 		o.Binary = plan.Binary
 		o.Config = plan.Args[2]
 		if o.GeoDir != "" {

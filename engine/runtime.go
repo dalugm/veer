@@ -4,31 +4,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
-	"slices"
 	"strconv"
 )
 
 // PrepareRuntime creates a private session config with a loopback statistics API.
 // The caller must run cleanup after the core exits, including on startup failure.
-func (Xray) PrepareRuntime(plan Plan) (Plan, func() error, error) {
-	if len(plan.Args) != 3 || plan.Args[1] != "-c" || len(plan.CheckArgs) != 4 ||
-		plan.CheckArgs[2] != "-c" {
-		return Plan{}, nil, errors.New("invalid Xray runtime plan")
-	}
-	f, err := os.Open(plan.Args[2])
-	if err != nil {
-		return Plan{}, nil, fmt.Errorf("open runtime config: %w", err)
-	}
-	data, err := io.ReadAll(io.LimitReader(f, 8<<20+1))
-	err = errors.Join(err, f.Close())
+func (Xray) PrepareRuntime(o Options) (Plan, func() error, error) {
+	// Network settings and runtime overrides must describe the same file contents.
+	data, err := readConfig(o.Config)
 	if err != nil {
 		return Plan{}, nil, err
 	}
-	if len(data) > 8<<20 {
-		return Plan{}, nil, errors.New("config exceeds 8 MiB")
+	plan, err := preparePlan(o, data)
+	if err != nil {
+		return Plan{}, nil, err
 	}
 	doc, err := object(data)
 	if err != nil {
@@ -67,7 +58,7 @@ func (Xray) PrepareRuntime(plan Plan) (Plan, func() error, error) {
 			return Plan{}, nil, err
 		}
 	}
-	data, err = statsConfig(data, address)
+	data, err = statsConfig(doc, api, address)
 	if err != nil {
 		return Plan{}, nil, errors.New("cannot prepare Xray statistics configuration")
 	}
@@ -89,8 +80,6 @@ func (Xray) PrepareRuntime(plan Plan) (Plan, func() error, error) {
 	if err := errors.Join(writeErr, temp.Close()); err != nil {
 		return Plan{}, nil, errors.Join(err, cleanup())
 	}
-	plan.Args = slices.Clone(plan.Args)
-	plan.CheckArgs = slices.Clone(plan.CheckArgs)
 	plan.Args[2] = temp.Name()
 	plan.CheckArgs[3] = temp.Name()
 	plan.StatsAddress = address

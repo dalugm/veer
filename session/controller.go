@@ -47,7 +47,7 @@ type Snapshot struct {
 
 // Adapter prepares core-specific commands for a session.
 type Adapter interface {
-	Prepare(engine.Options) (engine.Plan, error)
+	PrepareRuntime(engine.Options) (engine.Plan, func() error, error)
 }
 
 // Controller owns one core process and its cleanup operations.

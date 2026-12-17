@@ -155,11 +155,7 @@ func TestNativeXrayUsesSharedGeoAfterRuntimeRelocation(t *testing.T) {
 		t.Fatal(prepared.err)
 	}
 	core := engine.Xray{}
-	plan, err := core.Prepare(prepared.options)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, cleanup, err := core.PrepareRuntime(plan)
+	plan, cleanup, err := core.PrepareRuntime(prepared.options)
 	if err != nil {
 		t.Fatal(err)
 	}
