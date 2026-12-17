@@ -24,7 +24,7 @@ func (m *Model) dnsDescription() string {
 
 func (m *Model) toolsView(w, h int) string {
 	width := w - 4
-	version := strong.Render(m.versionLabel(m.version))
+	version := strong.Render(versionLabel(m.version))
 	update := actionHint("u", "Update Xray")
 	lines := []string{spread(version, "  "+update, width)}
 	if h >= 12 {
@@ -61,7 +61,7 @@ func (m *Model) settingsView(w, h int) string {
 	}
 	lines = append(lines,
 		fieldRow("Executable", profilePath(m.config.EnginePath, width-fieldWidth)),
-		fieldRow("Installed", strong.Render(m.versionLabel(m.version))),
+		fieldRow("Installed", strong.Render(versionLabel(m.version))),
 		fieldRow("Geo assets", profilePath(m.geo.dir, width-fieldWidth)),
 	)
 	if h >= 13 {

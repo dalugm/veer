@@ -16,11 +16,11 @@ import (
 )
 
 type restartBackend struct {
-	startedConfig     string
 	state             session.State
 	starts, stops     int
 	stopErr, startErr error
 	cleanupPending    bool
+	startedConfig     string
 }
 
 func (b *restartBackend) Snapshot() session.Snapshot {
@@ -54,8 +54,8 @@ func TestRestorationFailureCanBeRetriedFromTUI(t *testing.T) {
 }
 
 func (b *restartBackend) Start(_ context.Context, options engine.Options) error {
-	b.startedConfig = options.Config
 	b.starts++
+	b.startedConfig = options.Config
 	if b.startErr != nil {
 		b.state = session.Failed
 		return b.startErr
@@ -73,7 +73,6 @@ func restartModel(t *testing.T) (*Model, *restartBackend) {
 		return engine.Inspect(o.Config)
 	}
 	m.version = "Xray 1.0.0"
-	m.rememberVersionChannel(m.version, update.Stable)
 	path := filepath.Join(t.TempDir(), "profile.json")
 	if err := os.WriteFile(
 		path,
@@ -97,22 +96,21 @@ func TestUpdatePromptsAndKeepsRunningVersionUntilRestart(t *testing.T) {
 		m, b := restartModel(t)
 		_, cmd := m.Update(
 			updateInstalledMsg{
-				channel: update.Preview,
-				result:  update.Result{Version: "v1.1.0", VersionOutput: "Xray 1.1.0"},
+				result: update.Result{Version: "v1.1.0", VersionOutput: "Xray 1.1.0"},
 			},
 		)
 		if cmd != nil || b.stops != 0 || m.confirmation != "restart-update" ||
-			m.coreLabel() != "Xray 1.0.0 · Stable" {
+			m.coreLabel() != "Xray 1.0.0" {
 			t.Fatal("installation restarted or changed running version")
 		}
 		// A subsequent disk version probe must not change the running version.
 		runCommands(m, m.probeVersion(true))
-		if m.coreLabel() != "Xray 1.0.0 · Stable" {
+		if m.coreLabel() != "Xray 1.0.0" {
 			t.Fatal("disk version replaced running version")
 		}
 		if !immediately {
 			press(m, 'n')
-			if b.stops != 0 || m.coreLabel() != "Xray 1.0.0 · Stable" {
+			if b.stops != 0 || m.coreLabel() != "Xray 1.0.0" {
 				t.Fatal("declining restarted the connection")
 			}
 			_, cmd = m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
@@ -120,7 +118,7 @@ func TestUpdatePromptsAndKeepsRunningVersionUntilRestart(t *testing.T) {
 			_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		}
 		runCommands(m, cmd)
-		if b.stops != 1 || b.starts != 1 || m.coreLabel() != "Xray 1.1.0 · Preview" || m.op.busy {
+		if b.stops != 1 || b.starts != 1 || m.coreLabel() != "Xray 1.1.0" || m.op.busy {
 			t.Fatalf(
 				"restart: stops=%d starts=%d version=%s notice=%s",
 				b.stops,
@@ -158,7 +156,7 @@ func TestRestartFailureAndCancellationDoNotStartAnotherCore(t *testing.T) {
 		if kind != "start failure" && b.starts != 0 {
 			t.Fatal("started after cancellation or stop failure")
 		}
-		if kind == "stop failure" && m.coreLabel() != "Xray 1.0.0 · Stable" {
+		if kind == "stop failure" && m.coreLabel() != "Xray 1.0.0" {
 			t.Fatal("failed stop lost running version")
 		}
 		if kind == "start failure" && (m.connection.active != nil || !m.bad) {
@@ -174,7 +172,7 @@ func TestOverviewPreservesRunningPrereleaseVersion(t *testing.T) {
 		updateInstalledMsg{result: update.Result{Version: "v1.2.0", VersionOutput: "Xray 1.2.0"}},
 	)
 	press(m, 'n')
-	if m.coreLabel() != "Xray 1.2.0-rc.2 · Preview" {
+	if m.coreLabel() != "Xray 1.2.0-rc.2" {
 		t.Fatalf("running prerelease lost: %s", m.coreLabel())
 	}
 }

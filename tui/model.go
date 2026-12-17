@@ -49,10 +49,9 @@ type Model struct {
 	traffic    trafficHistory
 	now        time.Time
 
-	version         string
-	coreVersionSeq  uint64
-	versionChannels map[string]update.Channel
-	updates         appUpdate
+	version        string
+	coreVersionSeq uint64
+	updates        appUpdate
 
 	page          Page
 	width, height int

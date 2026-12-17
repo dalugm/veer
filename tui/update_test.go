@@ -25,10 +25,6 @@ type fakeUpdater struct {
 	started          chan struct{}
 }
 
-func (f *fakeUpdater) InstalledChannel(context.Context, string) (update.Channel, error) {
-	return update.Stable, nil
-}
-
 func (f *fakeUpdater) Restore(
 	_ context.Context,
 	binary, backup, expectedTarget string,
@@ -384,7 +380,7 @@ func TestUpdaterFitsMinimumTerminalAndSanitizes(t *testing.T) {
 	for _, size := range [][2]int{{60, 18}, {80, 24}, {120, 36}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		view := ansi.Strip(m.View().Content)
-		for _, want := range []string{"Stable", "Preview", "v1.0.0", "v1.1.0", "Enter", "r check"} {
+		for _, want := range []string{"Stable", "Preview", "1.0.0", "v1.1.0", "Enter", "r check"} {
 			if !strings.Contains(view, want) {
 				t.Fatalf("missing %q at %v:\n%s", want, size, view)
 			}
@@ -471,33 +467,5 @@ func TestOldVersionProbeCannotOverwriteUpdatedCore(t *testing.T) {
 	m.Update(old)
 	if m.version != "Xray 1.1.0" {
 		t.Fatal("late version probe overwrote updated core")
-	}
-}
-
-func TestInstalledChannelIndependentOfUpdateFilter(t *testing.T) {
-	m, _ := updaterModel(t)
-	m.version = "Xray 26.10.21"
-	m.rememberVersionChannel(m.version, update.Preview)
-	m.config.CoreUpdateChannel = "stable"
-	if view := ansi.Strip(
-		m.updateView(90, 20),
-	); !strings.Contains(
-		view,
-		"Xray v26.10.21 · Preview",
-	) {
-		t.Fatal(view)
-	}
-	m.config.CoreUpdateChannel = "preview"
-	m.rememberVersionChannel(m.version, update.Stable)
-	if got := m.versionChannelLabel(m.version); got != "Stable" {
-		t.Fatal(got)
-	}
-	m.version = "Xray 26.10.22"
-	if got := m.versionChannelLabel(m.version); got != "Unknown" {
-		t.Fatal("retained stale status: " + got)
-	}
-	m.version = "Xray 26.10.22 (Xray, Penetrates Everything.) v26.10.22-rc.1 (go1.27)"
-	if got := m.versionChannelLabel(m.version); got != "Preview" {
-		t.Fatal(got)
 	}
 }

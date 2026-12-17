@@ -20,13 +20,11 @@ func (m *Model) updateChannelLabel() string {
 
 func (m *Model) updateDetails(h int) []string {
 	preview := m.updateChannelLabel() == "Preview"
-	version := strong.Render(
-		"Xray " + safe(m.installedVersion()) + " · " + m.versionChannelLabel(m.version),
-	)
+	version := strong.Render(versionLabel(m.version))
 	channel := choiceLabel("Stable", !preview) + "   " + choiceLabel("Preview", preview)
 	details := []string{fieldRow("Installed", version)}
 	if m.connection.active != nil && h >= 12 {
-		details = append(details, fieldRow("Running", m.versionLabel(m.connection.active.version)))
+		details = append(details, fieldRow("Running", versionLabel(m.connection.active.version)))
 	}
 	details = append(details, fieldRow("Channel", channel))
 	if m.availableBackup() != "" {
