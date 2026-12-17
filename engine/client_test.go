@@ -52,6 +52,13 @@ func TestDefaultProfilesKeepNodeTransportAndBootstrapIndependentOfProxy(t *testi
 				!slices.Contains(doc.Routing.Rules[0].InboundTag, bootstrap.Tag) {
 				t.Fatal("bootstrap DNS does not have a direct route")
 			}
+			tunDNS := slices.ContainsFunc(doc.Routing.Rules, func(rule clientRule) bool {
+				return slices.Contains(rule.InboundTag, "tun") && rule.OutboundTag == "dns" &&
+					rule.Port == "53" && rule.Network == "tcp,udp"
+			})
+			if tunDNS != (mode == "tun") {
+				t.Fatalf("unexpected TUN DNS interception in %s", mode)
+			}
 			google, china := -1, -1
 			for i, rule := range doc.Routing.Rules {
 				if slices.Contains(rule.Domain, "geosite:google") {

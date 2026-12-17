@@ -1,5 +1,25 @@
 {
   "log": {"loglevel": "warning"},
+  "dns": {
+    "queryStrategy": "UseIPv4",
+    "hosts": {"cloudflare-dns.com": ["1.1.1.1", "1.0.0.1"]}
+  },
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {"type": "field", "inboundTag": ["dns-direct"], "outboundTag": "direct"},
+      {"type": "field", "inboundTag": ["dns-proxy"], "outboundTag": "proxy"},
+      {"type": "field", "inboundTag": ["tun"], "port": "53", "network": "tcp,udp", "outboundTag": "dns"},
+      {"type": "field", "port": "443", "network": "udp", "outboundTag": "block"},
+      {"type": "field", "domain": ["geosite:google"], "outboundTag": "proxy"},
+      {"type": "field", "ip": ["geoip:private"], "outboundTag": "direct"},
+      {"type": "field", "domain": ["geosite:private"], "outboundTag": "direct"},
+      {"type": "field", "ip": ["223.5.5.5", "223.6.6.6"], "outboundTag": "direct"},
+      {"type": "field", "domain": ["geosite:cn"], "outboundTag": "direct"},
+      {"type": "field", "ip": ["geoip:cn"], "outboundTag": "direct"},
+      {"type": "field", "network": "tcp,udp", "outboundTag": "proxy"}
+    ]
+  },
   "inbounds": [
     {
       "tag": "mixed",
@@ -12,6 +32,19 @@
         "destOverride": ["http", "tls", "quic"],
         "routeOnly": true
       }
+    },
+    {
+      "tag": "tun",
+      "protocol": "tun",
+      "settings": {
+        "mtu": 1500,
+        "gateway": ["10.0.0.1/30", "fc00::1/64"],
+        "dns": ["1.1.1.1", "8.8.8.8"],
+        "autoSystemRoutingTable": ["0.0.0.0/0", "::/0"],
+        "autoOutboundsInterface": "auto",
+        "autoSystemDnsToGateway": true
+      },
+      "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true}
     }
   ],
   "outbounds": [

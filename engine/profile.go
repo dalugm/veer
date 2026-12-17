@@ -8,6 +8,19 @@ import (
 // ApplyProfileNode replaces one VLESS connection while retaining local policy,
 // routing tags, outbound binding and socket options. Neither input is modified.
 func ApplyProfileNode(template, node []byte, tag string) ([]byte, error) {
+	doc, err := profileDocument(template, node, tag)
+	if err != nil {
+		return nil, err
+	}
+	return encodeProfile(doc)
+}
+
+func encodeProfile(doc rawObject) ([]byte, error) {
+	data, err := json.MarshalIndent(doc, "", "  ")
+	return append(data, '\n'), err
+}
+
+func profileDocument(template, node []byte, tag string) (rawObject, error) {
 	doc, err := object(template)
 	if err != nil || len(doc) == 0 {
 		return nil, errors.New("template must be an Xray JSON object")
@@ -64,9 +77,5 @@ func ApplyProfileNode(template, node []byte, tag string) ([]byte, error) {
 		return nil, err
 	}
 	doc["outbounds"], err = json.Marshal(outbounds)
-	if err != nil {
-		return nil, err
-	}
-	data, err := json.MarshalIndent(doc, "", "  ")
-	return append(data, '\n'), err
+	return doc, err
 }

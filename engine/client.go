@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"slices"
 )
 
 //go:embed client.json
@@ -43,73 +44,42 @@ func DefaultProfile(node []byte, mode string) ([]byte, error) {
 	if mode != "mixed" && mode != "tun" {
 		return nil, errors.New("choose Mixed or TUN")
 	}
-	data, err := ApplyProfileNode(clientBase, node, "proxy")
+	doc, err := profileDocument(clientBase, node, "proxy")
 	if err != nil {
 		return nil, err
 	}
-	doc, err := object(data)
-	if err != nil {
-		return nil, err
-	}
-	rules := []clientRule{
-		{InboundTag: []string{"dns-direct"}, OutboundTag: "direct"},
-		{InboundTag: []string{"dns-proxy"}, OutboundTag: "proxy"},
-	}
-	if mode == "tun" {
-		var inbounds []json.RawMessage
-		_ = json.Unmarshal(doc["inbounds"], &inbounds)
-		inbounds = append(inbounds, json.RawMessage(`{
-			"tag":"tun", "protocol":"tun",
-			"settings":{
-				"mtu":1500, "gateway":["10.0.0.1/30","fc00::1/64"],
-				"dns":["1.1.1.1","8.8.8.8"],
-				"autoSystemRoutingTable":["0.0.0.0/0","::/0"],
-				"autoOutboundsInterface":"auto", "autoSystemDnsToGateway":true
-			},
-			"sniffing":{"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":true}
-		}`))
-		doc["inbounds"], err = json.Marshal(inbounds)
-		if err != nil {
-			return nil, err
-		}
-		rules = append(rules, clientRule{
-			InboundTag: []string{"tun"}, OutboundTag: "dns", Port: "53", Network: "tcp,udp",
-		})
-	}
-	rules = append(rules,
-		clientRule{OutboundTag: "block", Port: "443", Network: "udp"},
-		clientRule{OutboundTag: "proxy", Domain: []string{"geosite:google"}},
-		clientRule{OutboundTag: "direct", IP: []string{"geoip:private"}},
-		clientRule{OutboundTag: "direct", Domain: []string{"geosite:private"}},
-		clientRule{OutboundTag: "direct", IP: []string{"223.5.5.5", "223.6.6.6"}},
-		clientRule{OutboundTag: "direct", Domain: []string{"geosite:cn"}},
-		clientRule{OutboundTag: "direct", IP: []string{"geoip:cn"}},
-		clientRule{OutboundTag: "proxy", Network: "tcp,udp"},
-	)
-	for i := range rules {
-		rules[i].Type = "field"
-	}
-	doc["routing"], err = json.Marshal(struct {
+	var routing struct {
 		DomainStrategy string       `json:"domainStrategy"`
 		Rules          []clientRule `json:"rules"`
-	}{"AsIs", rules})
+	}
+	if err := json.Unmarshal(doc["routing"], &routing); err != nil {
+		return nil, err
+	}
+	if mode == "mixed" {
+		var inbounds []rawObject
+		if err := json.Unmarshal(doc["inbounds"], &inbounds); err != nil {
+			return nil, err
+		}
+		inbounds = slices.DeleteFunc(inbounds, func(in rawObject) bool {
+			return string(in["tag"]) == `"tun"`
+		})
+		routing.Rules = slices.DeleteFunc(routing.Rules, func(rule clientRule) bool {
+			return slices.Contains(rule.InboundTag, "tun")
+		})
+		doc["inbounds"], _ = json.Marshal(inbounds)
+		doc["routing"], _ = json.Marshal(routing)
+	}
+	dns, err := object(doc["dns"])
 	if err != nil {
 		return nil, err
 	}
-	servers, err := defaultDNSServers(node, rules)
+	servers, err := defaultDNSServers(node, routing.Rules)
 	if err != nil {
 		return nil, err
 	}
-	doc["dns"], err = json.Marshal(struct {
-		QueryStrategy string              `json:"queryStrategy"`
-		Hosts         map[string][]string `json:"hosts"`
-		Servers       []clientDNS         `json:"servers"`
-	}{"UseIPv4", map[string][]string{"cloudflare-dns.com": {"1.1.1.1", "1.0.0.1"}}, servers})
-	if err != nil {
-		return nil, err
-	}
-	data, err = json.MarshalIndent(doc, "", "  ")
-	return append(data, '\n'), err
+	dns["servers"], _ = json.Marshal(servers)
+	doc["dns"], _ = json.Marshal(dns)
+	return encodeProfile(doc)
 }
 
 func defaultDNSServers(node []byte, rules []clientRule) ([]clientDNS, error) {
