@@ -7,14 +7,12 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/dalugm/veer/engine"
 	"github.com/dalugm/veer/privilege"
 )
 
 type authorization struct {
 	input     textinput.Model
-	options   engine.Options
-	restart   bool
+	request   connectionRequest
 	windows   bool
 	cancelled bool
 }
@@ -23,7 +21,7 @@ type authorizationMsg struct {
 	err        error
 }
 
-func (m *Model) beginAuthorization(options engine.Options, restart bool) tea.Cmd {
+func (m *Model) beginAuthorization(request connectionRequest) tea.Cmd {
 	input := textinput.New()
 	input.Prompt = "Password  "
 	input.EchoMode = textinput.EchoPassword
@@ -32,15 +30,14 @@ func (m *Model) beginAuthorization(options engine.Options, restart bool) tea.Cmd
 	input.SetWidth(max(8, min(32, m.width-22)))
 	m.auth = &authorization{
 		input:   input,
-		options: options,
-		restart: restart,
+		request: request,
 		windows: runtime.GOOS == "windows",
 	}
 	if m.auth.windows {
-		if restart {
-			return m.startPrepared(options, true)
+		if request.replace {
+			return m.startPrepared(request)
 		}
-		cmd := m.runStart(options)
+		cmd := m.runStart(request.options)
 		m.op.label = "Waiting for Windows authorization"
 		m.notice = "Approve or cancel the Windows UAC dialog."
 		return cmd
@@ -66,9 +63,9 @@ func (m *Model) authorizationResult(msg authorizationMsg) tea.Cmd {
 	}
 	m.finishWork()
 	if msg.authorized && msg.err == nil {
-		options, restart := m.auth.options, m.auth.restart
+		request := m.auth.request
 		m.auth = nil
-		return m.startPrepared(options, restart)
+		return m.startPrepared(request)
 	}
 	if errors.Is(msg.err, context.Canceled) {
 		m.auth = nil

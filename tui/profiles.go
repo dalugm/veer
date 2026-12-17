@@ -140,16 +140,21 @@ func (m *Model) profileBody(w, h int) string {
 	for _, i := range m.profileWindow(indices, max(1, h-5)) {
 		p := m.config.Profiles[i]
 		mode, source := m.profileLabels(p)
+		isFocused := i == m.profiles.cursor
 		status := ""
 		if m.connection.active != nil && m.connection.snapshot.State == session.Running &&
 			p.ID == m.connection.active.profile.ID {
-			status = accent.Render("● Running")
+			status = "● Running"
+			// A nested style resets the row's background after the status.
+			if !isFocused {
+				status = accent.Render(status)
+			}
 		} else if p.ID != "" &&
 			p.ID == m.config.Selected {
 			status = "Selected"
 		}
 		mark := "  "
-		if i == m.profiles.cursor {
+		if isFocused {
 			mark = focusMarker
 		}
 		name := safe(p.Name)
@@ -157,7 +162,7 @@ func (m *Model) profileBody(w, h int) string {
 			name = strings.TrimPrefix(name, source+" / ")
 		}
 		line := columns(mark+name, mode, status, source, p.Path)
-		if i == m.profiles.cursor {
+		if isFocused {
 			line = focused.Render(line)
 		}
 		lines = append(lines, line)

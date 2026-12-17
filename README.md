@@ -32,7 +32,9 @@ Terminal is recommended on Windows.
 2. Press **Ctrl+S** to save. Press **v** to check the core version.
 3. Press **a** to add an existing Xray JSON configuration.
 4. In **Profiles**, focus a row and press **c** to select and connect.
-   **Enter** saves the selection without starting Xray.
+   While disconnected, **Enter** saves the selection without starting Xray.
+   While connected, **Enter** or **c** on another row asks to switch the
+   connection to that profile.
 5. Press **3** to inspect logs, **s** to disconnect, and **q** to
    quit.
 

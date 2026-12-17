@@ -32,8 +32,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.channelSaved(msg)
 	case updateInstalledMsg:
 		m.updateInstalled(msg)
-	case restartStoppedMsg:
-		return m, m.restartStopped(msg)
+	case replacementStoppedMsg:
+		return m, m.replacementStopped(msg)
 	case geoUpdatedMsg:
 		return m, m.geoUpdated(msg)
 	case geoInfoMsg:

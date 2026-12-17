@@ -3,23 +3,69 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/dalugm/veer/profile"
+	"github.com/dalugm/veer/session"
 	"github.com/dalugm/veer/settings"
 )
 
-func (m *Model) selectProfile() tea.Cmd {
+const confirmProfileSwitch = "switch-profile"
+
+type profileConnect struct {
+	id    string
+	start func() tea.Cmd
+}
+
+// The focused row may differ from the saved selection after filtering.
+// Both Enter and c must confirm a switch before stopping a running session.
+func (m *Model) chooseFocused(connect bool) tea.Cmd {
 	if !m.hasFocusedProfile() {
 		return nil
 	}
+	p := m.config.Profiles[m.profiles.cursor]
 	if m.running() {
-		m.bad = true
-		m.notice = "Disconnect before selecting another profile."
+		m.confirmSwitch(p)
 		return nil
 	}
-	id := m.config.Profiles[m.profiles.cursor].ID
-	return m.saveConfig("Saving selection…", "Profile selected.", func(c *settings.Config) error {
+	if !connect {
+		return m.saveSelection(p.ID, nil)
+	}
+	if p.ID == m.config.Selected {
+		return m.connect()
+	}
+	return m.saveSelection(p.ID, m.connect)
+}
+
+func (m *Model) saveSelection(id string, start func() tea.Cmd) tea.Cmd {
+	cmd := m.saveConfig("Saving selection…", "Profile selected.", func(c *settings.Config) error {
 		c.Selected = id
 		return nil
 	})
+	if start != nil {
+		m.op.afterSelection = &profileConnect{id: id, start: start}
+	}
+	return cmd
+}
+
+func (m *Model) runningProfile() settings.Profile {
+	if m.connection.active != nil {
+		return m.connection.active.profile
+	}
+	p, _ := m.config.Active()
+	return p
+}
+
+func (m *Model) confirmSwitch(target settings.Profile) {
+	snapshot := m.backend.Snapshot()
+	if snapshot.CleanupPending || snapshot.State == session.Stopping {
+		m.bad, m.notice = true, "Press s to finish disconnecting before switching profiles."
+		return
+	}
+	if snapshot.State == session.Running && target.ID == m.runningProfile().ID {
+		m.bad, m.notice = false, "This profile is already connected."
+		return
+	}
+	m.connection.target = target
+	m.confirmation = confirmProfileSwitch
+	m.bad, m.notice = false, ""
 }
 
 func (m *Model) removeProfile() tea.Cmd {
@@ -34,19 +80,4 @@ func (m *Model) removeProfile() tea.Cmd {
 	return m.saveConfig("Removing profile…", notice, func(c *settings.Config) error {
 		return profile.Remove(c, index)
 	})
-}
-
-// A focused row may differ from the saved selection, particularly after filtering.
-func (m *Model) connectFocused() tea.Cmd {
-	if !m.hasFocusedProfile() {
-		return nil
-	}
-	if m.config.Profiles[m.profiles.cursor].ID == m.config.Selected {
-		return m.connect()
-	}
-	save := m.selectProfile()
-	if save != nil {
-		m.op.afterSelection = m.config.Profiles[m.profiles.cursor].ID
-	}
-	return save
 }

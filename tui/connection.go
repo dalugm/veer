@@ -11,31 +11,39 @@ import (
 	"github.com/dalugm/veer/geofile"
 	"github.com/dalugm/veer/privilege"
 	"github.com/dalugm/veer/session"
+	"github.com/dalugm/veer/settings"
 )
 
 type connectionState struct {
 	snapshot session.Snapshot
 	active   *connectionDetails
+	target   settings.Profile
 	info     engine.Info
 }
 
-func (m *Model) connect() tea.Cmd {
-	return m.prepareConnection(false)
+type connectionRequest struct {
+	options  engine.Options
+	replace  bool
+	switchTo string
 }
 
-func (m *Model) prepareConnection(restart bool) tea.Cmd {
+func (m *Model) connect() tea.Cmd {
 	p, ok := m.config.Active()
 	if !ok {
 		m.page = Profiles
 		m.openImport()
 		return nil
 	}
+	return m.prepareConnection(p, connectionRequest{})
+}
+
+func (m *Model) prepareConnection(p settings.Profile, request connectionRequest) tea.Cmd {
 	if p.Engine != "xray" {
 		m.bad = true
 		m.notice = "This version supports Xray profiles only."
 		return nil
 	}
-	if !restart && m.running() {
+	if !request.replace && m.running() {
 		m.bad = true
 		m.notice = "Disconnect the current session first."
 		return nil
@@ -56,12 +64,13 @@ func (m *Model) prepareConnection(restart bool) tea.Cmd {
 		dns = nil
 	}
 	o.DNS = dns
+	request.options = o
 	source, subscribed := m.config.Subscription(p.SubscriptionID)
 	needsGeo := subscribed && source.ConfigMode() != "custom"
 	preflight := m.preflight
 	ctx, _ := m.begin("Inspecting configuration…")
 	return m.workers.track(func() tea.Msg {
-		result := prepareMsg{options: o, ctx: ctx, restart: restart}
+		result := prepareMsg{connectionRequest: request, ctx: ctx}
 		if err := ctx.Err(); err != nil {
 			result.err = err
 			return result
@@ -81,7 +90,7 @@ func (m *Model) prepareConnection(restart bool) tea.Cmd {
 				}
 			}
 		}
-		if restart {
+		if request.replace {
 			result.info, result.err = preflight(ctx, o)
 		} else {
 			result.info, result.err = engine.Inspect(o.Config)
@@ -96,21 +105,28 @@ func (m *Model) prepared(msg prepareMsg) tea.Cmd {
 	m.finishWork()
 	if cancelled {
 		m.notice = "Connection attempt cancelled."
+		if msg.switchTo != "" {
+			m.notice = "Profile switch cancelled."
+		}
 		return nil
 	}
 	if msg.err != nil {
 		m.bad = true
 		m.notice = msg.err.Error()
-		if msg.restart {
+		if msg.switchTo != "" {
+			m.notice = "Profile switch blocked. " + m.notice
+		} else if msg.replace {
 			m.notice = "Restart blocked. " + m.notice
 		}
 		return nil
 	}
-	m.connection.info = msg.info
-	if msg.info.TUN && !privilege.Elevated() {
-		return m.beginAuthorization(msg.options, msg.restart)
+	if msg.switchTo == "" {
+		m.connection.info = msg.info
 	}
-	return m.startPrepared(msg.options, msg.restart)
+	if msg.info.TUN && !privilege.Elevated() {
+		return m.beginAuthorization(msg.connectionRequest)
+	}
+	return m.startPrepared(msg.connectionRequest)
 }
 
 func (m *Model) runStart(o engine.Options) tea.Cmd {
@@ -141,24 +157,30 @@ func (m *Model) restart() tea.Cmd {
 	if !m.running() {
 		return m.connect()
 	}
-	if _, ok := m.config.Active(); !ok {
+	p, ok := m.config.Active()
+	if !ok {
 		m.bad, m.notice = true, "Choose a profile before restarting."
 		return nil
 	}
-	return m.prepareConnection(true)
+	return m.prepareConnection(p, connectionRequest{replace: true})
 }
 
-func (m *Model) startPrepared(options engine.Options, restart bool) tea.Cmd {
-	if !restart {
-		return m.runStart(options)
+func (m *Model) startPrepared(request connectionRequest) tea.Cmd {
+	if !request.replace {
+		return m.runStart(request.options)
 	}
-	ctx, _ := m.begin("Restarting Xray…")
+	label := "Restarting Xray…"
+	if request.switchTo != "" {
+		label = "Switching profiles…"
+	}
+	ctx, _ := m.begin(label)
 	return m.workers.track(func() tea.Msg {
-		if err := ctx.Err(); err != nil {
-			return restartStoppedMsg{err: err, ctx: ctx}
+		result := replacementStoppedMsg{connectionRequest: request, ctx: ctx}
+		if ctx.Err() == nil && m.running() {
+			// Finish process shutdown and network rollback even if the user cancels.
+			result.err = m.stopBackend()
 		}
-		// Finish process shutdown and DNS rollback even if restarting is cancelled.
-		return restartStoppedMsg{err: m.stopBackend(), ctx: ctx, options: options}
+		return result
 	})
 }
 
@@ -170,8 +192,7 @@ func (m *Model) stopBackend() error {
 
 func (m *Model) stop() tea.Cmd {
 	quit := m.quitting
-	m.op.busy = true
-	m.op.label = "Stopping Xray…"
+	m.op = operationState{busy: true, label: "Stopping Xray…"}
 	m.notice = m.op.label
 	return func() tea.Msg {
 		if quit {

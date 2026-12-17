@@ -76,7 +76,7 @@ type Model struct {
 }
 
 type operationState struct {
-	afterSelection string
+	afterSelection *profileConnect
 	busy           bool
 	label          string
 	downloads      *downloadState
@@ -146,7 +146,7 @@ func (m *Model) cancelOperation() {
 		return
 	}
 	// The selection may already be on disk while its completion message is queued.
-	m.op.afterSelection = ""
+	m.op.afterSelection = nil
 	m.op.cancel()
 	m.notice = "Cancelling…"
 }

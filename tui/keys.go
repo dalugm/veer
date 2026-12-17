@@ -39,9 +39,15 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 		m.pendingG = false
 		switch {
 		case keyConfirm.matches(msg.String()):
-			choice := m.confirmation
+			choice, target := m.confirmation, m.connection.target
 			m.confirmation = ""
+			m.connection.target = settings.Profile{}
 			switch choice {
+			case confirmProfileSwitch:
+				return m.prepareConnection(
+					target,
+					connectionRequest{replace: true, switchTo: target.ID},
+				)
 			case "quit":
 				return m.quit()
 			case "remove":
@@ -55,6 +61,7 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 			}
 		case keyDecline.matches(msg.String()):
 			m.confirmation = ""
+			m.connection.target = settings.Profile{}
 		}
 		return nil
 	}
@@ -75,11 +82,8 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	if m.op.busy {
 		m.pendingG = false
-		if keyCancel.matches(msg.String()) && m.op.cancel != nil {
-			// The selection may already be on disk with its result still queued.
-			m.op.afterSelection = ""
-			m.op.cancel()
-			m.notice = "Cancelling…"
+		if keyCancel.matches(msg.String()) {
+			m.cancelOperation()
 		}
 		return nil
 	}
@@ -138,7 +142,7 @@ func (m *Model) pageKey(key string) tea.Cmd {
 		}
 	case keyConnect.matches(key):
 		if m.page == Profiles {
-			return m.connectFocused()
+			return m.chooseFocused(true)
 		}
 		return m.connect()
 	case keyStop.matches(key):
@@ -164,7 +168,7 @@ func (m *Model) pageKey(key string) tea.Cmd {
 		m.notice, m.bad = "", false
 	case keySelect.matches(key):
 		if m.page == Profiles {
-			return m.selectProfile()
+			return m.chooseFocused(false)
 		}
 		if m.page == Settings {
 			return m.openSettings()

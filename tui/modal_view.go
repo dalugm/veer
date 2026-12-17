@@ -46,6 +46,12 @@ func (m *Model) confirmView(w, h int) string {
 	title, body := "Confirm", ""
 	accept, decline := "[ y / Enter ] Confirm", "[ n / Esc ] Cancel"
 	switch m.confirmation {
+	case confirmProfileSwitch:
+		title = "Switch profile?"
+		body = "Current   " + safe(m.runningProfile().Name) +
+			"\nNext      " + safe(m.connection.target.Name) +
+			"\nThe connection will briefly disconnect."
+		accept = "[ y / Enter ] Switch"
 	case "quit":
 		title = "Disconnect and quit?"
 		body = "The active Xray session will stop before Veer exits."
@@ -53,7 +59,9 @@ func (m *Model) confirmView(w, h int) string {
 		title = "Remove this profile?"
 		body = "Only its entry in Veer is removed. Your config file is retained."
 		if m.hasFocusedProfile() {
-			if source, ok := m.config.Subscription(m.config.Profiles[m.profiles.cursor].SubscriptionID); ok {
+			if source, ok := m.config.Subscription(
+				m.config.Profiles[m.profiles.cursor].SubscriptionID,
+			); ok {
 				title = "Remove this subscription?"
 				body = safe(
 					source.Name,

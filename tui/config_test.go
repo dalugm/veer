@@ -22,7 +22,8 @@ func TestRemoveProfileCommitsCursorOnlyOnSuccess(t *testing.T) {
 
 	m.path = path
 	m.Update(m.removeProfile()())
-	if m.bad || m.op.busy || m.profiles.cursor != 0 || m.config.Selected != "a" || len(m.config.Profiles) != 1 {
+	if m.bad || m.op.busy || m.profiles.cursor != 0 || m.config.Selected != "a" ||
+		len(m.config.Profiles) != 1 {
 		t.Fatal("retry did not commit the new selection and cursor")
 	}
 }
@@ -31,7 +32,7 @@ func TestCancelQueuedProfileSelection(t *testing.T) {
 	m := newTestModel(t)
 	m.config.Profiles = []settings.Profile{{ID: "a"}, {ID: "b"}}
 	m.page, m.profiles.cursor, m.config.Selected = Profiles, 1, "a"
-	save := m.selectProfile()
+	save := m.chooseFocused(false)
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m.Update(save())
 	if m.op.busy || m.config.Selected != "a" {

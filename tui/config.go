@@ -59,7 +59,7 @@ func (m *Model) saveConfig(label, notice string, edit func(*settings.Config) err
 }
 
 func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
-	connect := m.op.afterSelection != "" && m.op.afterSelection == msg.config.Selected
+	connect := m.op.afterSelection
 	m.finishWork()
 	m.bad = msg.err != nil
 	if msg.err != nil {
@@ -82,8 +82,8 @@ func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
 		}
 	}
 	m.restoreProfileCursor(msg.focusID)
-	if connect {
-		return m.connect()
+	if connect != nil && connect.id == m.config.Selected {
+		return connect.start()
 	}
 
 	var refresh, reloadGeo tea.Cmd

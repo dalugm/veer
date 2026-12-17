@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/dalugm/veer/session"
 	"github.com/dalugm/veer/settings"
@@ -96,6 +98,37 @@ func TestProfilesShowActualRunningSelection(t *testing.T) {
 	}
 }
 
+func TestFocusedRunningProfileHighlightsFullRow(t *testing.T) {
+	m := sourceModel(t)
+	m.profiles.cursor = 1
+	m.connection.active = &connectionDetails{profile: m.config.Profiles[m.profiles.cursor]}
+	m.connection.snapshot.State = session.Running
+	want := color.RGBAModel.Convert(focusRow.GetBackground())
+
+	for _, width := range []int{58, 108} {
+		var row string
+		for line := range strings.SplitSeq(m.profilesView(width, 20), "\n") {
+			if strings.Contains(ansi.Strip(line), "› Tokyo 01") {
+				row = line
+				break
+			}
+		}
+		if !strings.Contains(ansi.Strip(row), "● Running") {
+			t.Fatalf("missing focused running profile at width %d: %q", width, row)
+		}
+		canvas := lipgloss.NewCanvas(width, 1).Compose(lipgloss.NewLayer(row))
+		// The table is inset by one border cell and one padding cell on each side.
+		for x := 2; x < width-2; {
+			cell := canvas.CellAt(x, 0)
+			if cell == nil || cell.Style.Bg == nil ||
+				color.RGBAModel.Convert(cell.Style.Bg) != want {
+				t.Fatalf("missing row background at column %d of width %d: %q", x, width, row)
+			}
+			x += max(1, cell.Width)
+		}
+	}
+}
+
 func TestLocalModeInspectionIsDeferredAndRejectsStaleResults(t *testing.T) {
 	m := newTestModel(t)
 	path := filepath.Join(t.TempDir(), "native.json")
@@ -152,7 +185,7 @@ func TestConnectFocusedNeverStartsHiddenProfile(t *testing.T) {
 		}
 		m.profiles.filter = "missing"
 		m.ensureProfileCursor()
-		if m.connectFocused() != nil {
+		if m.chooseFocused(true) != nil {
 			t.Fatal("empty filter acted on hidden profile")
 		}
 	}
@@ -166,7 +199,7 @@ func TestCancelAfterSelectionWriteDoesNotConnect(t *testing.T) {
 	p.ID, p.Name = "two", "Second"
 	m.config.Profiles = append(m.config.Profiles, p)
 	m.profiles.cursor = 1
-	save := m.connectFocused()
+	save := m.chooseFocused(true)
 	result := save()
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	_, cmd := m.Update(result)

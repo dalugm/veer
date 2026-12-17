@@ -16,6 +16,7 @@ import (
 )
 
 type restartBackend struct {
+	startedConfig     string
 	state             session.State
 	starts, stops     int
 	stopErr, startErr error
@@ -52,7 +53,8 @@ func TestRestorationFailureCanBeRetriedFromTUI(t *testing.T) {
 	}
 }
 
-func (b *restartBackend) Start(context.Context, engine.Options) error {
+func (b *restartBackend) Start(_ context.Context, options engine.Options) error {
+	b.startedConfig = options.Config
 	b.starts++
 	if b.startErr != nil {
 		b.state = session.Failed
@@ -82,7 +84,7 @@ func restartModel(t *testing.T) (*Model, *restartBackend) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	m.config.Profiles = []settings.Profile{{ID: "one", Engine: "xray", Path: path}}
+	m.config.Profiles = []settings.Profile{{ID: "one", Name: "Home", Engine: "xray", Path: path}}
 	m.config.Selected = "one"
 	m.connection.info = inspectSelected(m.config)
 	m.Update(sessionMsg{started: true, version: m.version})

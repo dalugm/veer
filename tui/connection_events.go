@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/dalugm/veer/engine"
 	"github.com/dalugm/veer/session"
+	"github.com/dalugm/veer/settings"
 )
 
 type sessionMsg struct {
@@ -16,41 +17,58 @@ type sessionMsg struct {
 	version string
 }
 
-type restartStoppedMsg struct {
-	err     error
-	ctx     context.Context
-	options engine.Options
+type replacementStoppedMsg struct {
+	connectionRequest
+	err error
+	ctx context.Context
 }
 
 type prepareMsg struct {
-	options engine.Options
-	info    engine.Info
-	restart bool
-	ctx     context.Context
-	err     error
+	connectionRequest
+	info engine.Info
+	ctx  context.Context
+	err  error
 }
 
 type quitMsg struct{ err error }
 
-func (m *Model) restartStopped(msg restartStoppedMsg) tea.Cmd {
+func (m *Model) replacementStopped(msg replacementStoppedMsg) tea.Cmd {
 	cancelled := msg.ctx.Err() != nil
 	// Windows prompts for elevation as the new helper launches.
 	needsUAC := m.auth != nil && m.auth.windows
 	if m.op.cancel != nil {
 		m.op.cancel()
 	}
+	if msg.err == nil && !cancelled && m.running() {
+		msg.err = errors.New("session cleanup is incomplete")
+	}
 	m.sessionResult(sessionMsg{err: msg.err})
 	if msg.err != nil {
+		if msg.switchTo != "" {
+			m.notice = "Could not switch profiles. " + m.notice
+		}
 		return nil
 	}
 	if cancelled {
-		m.notice = "Restart cancelled. Connection stopped."
+		m.notice = "Restart cancelled."
+		if msg.switchTo != "" {
+			m.notice = "Profile switch cancelled."
+		}
+		if !m.running() {
+			m.notice += " Connection stopped."
+		}
 		return nil
 	}
-	if needsUAC {
-		return m.beginAuthorization(msg.options, false)
+	start := func() tea.Cmd {
+		if needsUAC {
+			return m.beginAuthorization(connectionRequest{options: msg.options})
+		}
+		return m.runStart(msg.options)
 	}
-	return m.runStart(msg.options)
+	if msg.switchTo != "" {
+		return m.saveSelection(msg.switchTo, start)
+	}
+	return start()
 }
 
 // Stay in the terminal until the backend has finished restoring the network.
@@ -63,6 +81,7 @@ func (m *Model) quitResult(result quitMsg) tea.Cmd {
 	m.form, m.qr, m.search = nil, nil, nil
 	m.showHelp, m.showDetails, m.updates.open = false, false, false
 	m.confirmation = ""
+	m.connection.target = settings.Profile{}
 	if result.err == nil {
 		result.err = errors.New("session cleanup is incomplete")
 	}
@@ -96,7 +115,8 @@ func (m *Model) sessionResult(msg sessionMsg) {
 func (m *Model) refreshSnapshot() {
 	m.connection.snapshot = m.backend.Snapshot()
 	m.logs.observe(m.connection.snapshot, m.logWidth(), m.logHeight())
-	if m.connection.snapshot.State != session.Stopped && m.connection.snapshot.State != session.Failed {
+	if m.connection.snapshot.State != session.Stopped &&
+		m.connection.snapshot.State != session.Failed {
 		return
 	}
 	m.connection.active = nil
