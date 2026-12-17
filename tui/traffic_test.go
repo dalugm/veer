@@ -74,7 +74,11 @@ func TestTrafficAvailabilityAndReconnect(t *testing.T) {
 	if got := m.trafficStatus(); got != "Measuring" {
 		t.Fatal(got)
 	}
-	m.connection.snapshot.Traffic = engine.Traffic{Upload: 110, Download: 220, At: now.Add(time.Second)}
+	m.connection.snapshot.Traffic = engine.Traffic{
+		Upload:   110,
+		Download: 220,
+		At:       now.Add(time.Second),
+	}
 	m.observeTraffic(now.Add(time.Second))
 	if got := m.trafficStatus(); got != "Live" {
 		t.Fatal(got)
@@ -92,7 +96,11 @@ func TestTrafficAvailabilityAndReconnect(t *testing.T) {
 	}
 	m.connection.snapshot.TrafficError = ""
 	m.connection.snapshot.Since = now.Add(6 * time.Second)
-	m.connection.snapshot.Traffic = engine.Traffic{Upload: 1, Download: 2, At: now.Add(6 * time.Second)}
+	m.connection.snapshot.Traffic = engine.Traffic{
+		Upload:   1,
+		Download: 2,
+		At:       now.Add(6 * time.Second),
+	}
 	m.observeTraffic(now.Add(6 * time.Second))
 	if len(m.traffic.points) != 0 || m.traffic.upload != 1 {
 		t.Fatal("reconnect did not reset history")
@@ -254,5 +262,20 @@ func TestTrafficPeakLabelsFollowVisibleWindow(t *testing.T) {
 	graph := ansi.Strip(strings.Join(trafficGraph(m.traffic.points, 58, 5), "\n"))
 	if strings.ContainsAny(graph, "0123456789│┼") {
 		t.Fatal("left scale remains")
+	}
+}
+
+func TestCompactTrafficPairsRatesWithTotals(t *testing.T) {
+	m := newTestModel(t)
+	now := time.Now()
+	m.connection.snapshot.State = session.Running
+	m.traffic.add(1024, 4096, now.Add(-time.Second))
+	m.traffic.add(2048, 6144, now)
+	m.now = now
+	lines := strings.Split(ansi.Strip(m.trafficView(58, 8)), "\n")
+	for i, want := range []string{"total 2.0 KiB", "total 6.0 KiB"} {
+		if !strings.Contains(lines[i+1], want) {
+			t.Fatalf("wrong total: %q", lines)
+		}
 	}
 }

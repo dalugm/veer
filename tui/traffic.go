@@ -129,20 +129,27 @@ func (m *Model) trafficView(w, h int) string {
 	}
 	upMetric := upload.Bold(true).Render("↑ "+up) + faint.Render(" · peak "+peakUp)
 	downMetric := accent.Bold(true).Render("↓ "+down) + faint.Render(" · peak "+peakDown)
-	if column >= 36 {
-		lines = append(lines, spread(upMetric, "", column)+"   "+downMetric)
-	} else {
-		lines = append(lines, upMetric, downMetric)
-	}
 	upTotal, downTotal := "—", "—"
 	if !m.traffic.at.IsZero() {
 		upTotal = trafficBytes(float64(m.traffic.upload))
 		downTotal = trafficBytes(float64(m.traffic.download))
 	}
-	lines = append(
-		lines,
-		spread(faint.Render("total  "+upTotal), "", column)+"   "+faint.Render("total  "+downTotal),
-	)
+	upLabel := faint.Render("total ") + base.Render(upTotal)
+	downLabel := faint.Render("total ") + base.Render(downTotal)
+	switch {
+	case column >= 36:
+		lines = append(lines, spread(upMetric, "", column)+"   "+downMetric,
+			spread(upload.Render("↑ ")+upLabel, "", column)+"   "+accent.Render("↓ ")+downLabel)
+	case lipgloss.Width(upMetric+upLabel)+2 <= w && lipgloss.Width(downMetric+downLabel)+2 <= w:
+		lines = append(lines, spread(upMetric, upLabel, w), spread(downMetric, downLabel, w))
+	default:
+		lines = append(
+			lines,
+			upMetric,
+			downMetric,
+			spread(upload.Render("↑ "+upTotal), accent.Render("↓ "+downTotal), w),
+		)
+	}
 	if h >= 12 {
 		lines = append(lines, "")
 	}
@@ -200,24 +207,23 @@ func trafficGraph(points []trafficPoint, w, h int) []string {
 	bottom := h - 1 - top
 	// Anchor the newest sample at the right edge. Each new sample shifts all
 	// previous bars left by one fixed slot; points beyond the left edge expire.
-	positions := make(map[int]trafficPoint, len(points))
-	for i, p := range points {
-		col := columns - 1 - (len(points)-1-i)*trafficBarStride
-		positions[col] = p
-	}
 	upload := lipgloss.NewStyle().Foreground(purple)
 	grid := lipgloss.NewStyle().Foreground(border)
 	lines := make([]string, 0, h)
 	for row := range h {
 		var bars strings.Builder
+		if row == top {
+			lines = append(lines, grid.Render(strings.Repeat("─", columns)))
+			continue
+		}
 		for col := range columns {
 			glyph := " "
-			style := grid
-			if row == top {
-				glyph = "─"
-			} else if p, ok := positions[col]; ok {
+			style := upload
+			offset := columns - 1 - col
+			i := len(points) - 1 - offset/trafficBarStride
+			if i >= 0 && offset%trafficBarStride == 0 {
+				p := points[i]
 				value, peak, rows, distance := p.up, upPeak, top, top-row
-				style = upload
 				if row > top {
 					value, peak, rows, distance = p.down, downPeak, bottom, row-top
 					style = accent
@@ -236,7 +242,11 @@ func trafficGraph(points []trafficPoint, w, h int) []string {
 					}
 				}
 			}
-			bars.WriteString(style.Render(glyph))
+			if glyph == " " {
+				bars.WriteByte(' ')
+			} else {
+				bars.WriteString(style.Render(glyph))
+			}
 		}
 		lines = append(lines, bars.String())
 	}
