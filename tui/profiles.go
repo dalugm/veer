@@ -12,10 +12,11 @@ import (
 )
 
 type profileState struct {
-	cursor int
-	filter string
-	source sourceFilter
-	modes  profileModes
+	cursor    int
+	filter    string
+	source    sourceFilter
+	modes     profileModes
+	latencies map[string]time.Duration
 }
 
 func (m *Model) visibleProfiles() []int {
@@ -123,18 +124,35 @@ func (m *Model) profileBody(w, h int) string {
 	sourceWidth := min(24, max(8, w/7))
 	const modeWidth, statusWidth = 6, 9
 	pathWidth := w - nameWidth - modeWidth - statusWidth - sourceWidth - 8
+	showTCP := w >= 90 && len(m.profiles.latencies) > 0
+	const tcpWidth = 10
+	if showTCP {
+		pathWidth -= tcpWidth + 2
+	}
+	latency := func(id string) string {
+		if elapsed, ok := m.profiles.latencies[id]; ok {
+			return fmt.Sprintf("%.1f ms", float64(elapsed)/float64(time.Millisecond))
+		}
+		return ""
+	}
 	column := func(text string, width int) string {
 		return lipgloss.NewStyle().Width(width).Render(clip(text, width))
 	}
-	columns := func(name, mode, status, source, path string) string {
-		return strings.Join([]string{
-			column(name, nameWidth), column(mode, modeWidth), column(status, statusWidth),
-			column(source, sourceWidth), profilePath(path, pathWidth),
-		}, "  ")
+	columns := func(name, mode, status, tcp, source, path string) string {
+		fields := []string{
+			column(name, nameWidth),
+			column(mode, modeWidth),
+			column(status, statusWidth),
+		}
+		if showTCP {
+			fields = append(fields, column(tcp, tcpWidth))
+		}
+		fields = append(fields, column(source, sourceWidth), profilePath(path, pathWidth))
+		return strings.Join(fields, "  ")
 	}
 	lines = append(
 		lines,
-		faint.Render(columns("  NAME", "MODE", "STATUS", "SOURCE", "CONFIG PATH")),
+		faint.Render(columns("  NAME", "MODE", "STATUS", "TCP", "SOURCE", "CONFIG PATH")),
 	)
 	focused := focusRow.Width(w)
 	for _, i := range m.profileWindow(indices, max(1, h-5)) {
@@ -161,7 +179,7 @@ func (m *Model) profileBody(w, h int) string {
 		if p.SubscriptionID != "" {
 			name = strings.TrimPrefix(name, source+" / ")
 		}
-		line := columns(mark+name, mode, status, source, p.Path)
+		line := columns(mark+name, mode, status, latency(p.ID), source, p.Path)
 		if isFocused {
 			line = focused.Render(line)
 		}
@@ -170,7 +188,10 @@ func (m *Model) profileBody(w, h int) string {
 	if slices.Contains(indices, m.profiles.cursor) {
 		p := m.config.Profiles[m.profiles.cursor]
 		label := faint.Render("Focused  ") + strong.Render(safe(p.Name))
-		actions := keyDetails.styledHint()
+		actions := keyLatency.styledHint() + "   " + keyDetails.styledHint()
+		if value := latency(p.ID); !showTCP && value != "" {
+			actions = accent.Render("TCP "+value) + "   " + actions
+		}
 		if source, ok := m.config.Subscription(p.SubscriptionID); ok {
 			if source.UpdatedAt > 0 {
 				label += faint.Render(

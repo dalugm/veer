@@ -69,7 +69,7 @@ func (m *Model) helpView(w, h int) string {
 					keySubscribe,
 					keyRefresh,
 				),
-				hints(keyEdit, keyRemove, keyQR, keyDetails),
+				hints(keyEdit, keyRemove, keyQR, keyDetails, keyLatency),
 				keyConnect.hint()+"/switch focused profile  "+keyStop.hint(),
 			)
 		case Logs:

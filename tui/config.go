@@ -66,6 +66,7 @@ func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
 		m.notice = msg.err.Error()
 		return nil
 	}
+	m.profiles.latencies = nil
 	changedCore := m.config.EnginePath != msg.config.EnginePath
 	if changedCore || m.config.CoreUpdateChannel != msg.config.CoreUpdateChannel {
 		m.updates.reset()

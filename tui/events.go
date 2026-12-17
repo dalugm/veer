@@ -55,6 +55,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshSnapshot()
 		m.observeTraffic(time.Time(msg))
 		return m, tea.Batch(tick(), m.refreshArchiveSearch())
+	case latencyMsg:
+		m.latencyResult(msg)
 	case profileModesMsg:
 		if msg.seq == m.profiles.modes.seq {
 			m.profiles.modes.paths = msg.paths

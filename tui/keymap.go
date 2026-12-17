@@ -58,6 +58,7 @@ var (
 	keyRestart    = bind("r", "r", "restart")
 	keyStop       = bind("s", "s", "stop")
 	keyQR         = bind("y", "y", "QR")
+	keyLatency    = bind("t", "t", "TCP test")
 	keyPause      = bind("p", "p", "pause/resume")
 	keyDetails    = bind("i", "i", "details")
 	keyAdd        = bind("a", "a", "add")

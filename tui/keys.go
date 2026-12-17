@@ -111,6 +111,8 @@ func (m *Model) pageKey(key string) tea.Cmd {
 		return nil
 	}
 	switch {
+	case m.page == Profiles && keyLatency.matches(key):
+		return m.testLatency()
 	case keyDetails.matches(key):
 		if m.page == Overview || m.page == Profiles {
 			m.showDetails = true
