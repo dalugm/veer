@@ -229,9 +229,9 @@ func (m *Model) channelSaved(msg channelSavedMsg) tea.Cmd {
 }
 
 func (m *Model) updateKey(key string) tea.Cmd {
-	if m.busy && m.updates.pendingChannel == "" {
-		if keyCancel.matches(key) && m.cancelWork != nil {
-			m.cancelWork()
+	if m.op.busy && m.updates.pendingChannel == "" {
+		if keyCancel.matches(key) && m.op.cancel != nil {
+			m.op.cancel()
 			m.notice = "Cancelling…"
 		}
 		return nil
@@ -260,7 +260,7 @@ func (m *Model) updateKey(key string) tea.Cmd {
 			return m.checkUpdate()
 		}
 	case keyRestore.matches(key):
-		if !m.busy && m.availableBackup() != "" {
+		if !m.op.busy && m.availableBackup() != "" {
 			m.confirmation = "restore-update"
 		}
 	case keyLeft.matches(key):
@@ -288,7 +288,7 @@ func (m *Model) updateKey(key string) tea.Cmd {
 }
 
 func (m *Model) installUpdate() tea.Cmd {
-	if m.quitting || m.busy || m.updates.selected() == nil ||
+	if m.quitting || m.op.busy || m.updates.selected() == nil ||
 		m.updates.checking() {
 		return nil
 	}
@@ -343,7 +343,7 @@ func (m *Model) availableBackup() string {
 
 func (m *Model) restoreUpdate() tea.Cmd {
 	backup := m.availableBackup()
-	if m.quitting || m.busy || backup == "" {
+	if m.quitting || m.op.busy || backup == "" {
 		return nil
 	}
 	m.updates.cancelCheck()

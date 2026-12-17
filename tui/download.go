@@ -19,7 +19,7 @@ type downloadState struct {
 
 func (m *Model) startDownload(label string) func(download.Progress) {
 	state := &downloadState{label: label, files: make(map[string]download.Progress)}
-	m.downloads = state
+	m.op.downloads = state
 	return func(progress download.Progress) {
 		state.mu.Lock()
 		state.files[progress.Name] = progress
@@ -47,8 +47,8 @@ func (d *downloadState) snapshot() (received, total int64, known, done bool) {
 }
 
 func (m *Model) downloadView(width int) string {
-	received, total, known, done := m.downloads.snapshot()
-	label := m.downloads.label
+	received, total, known, done := m.op.downloads.snapshot()
+	label := m.op.downloads.label
 	status := byteSize(received)
 	if known {
 		percent := min(100, received*100/total)

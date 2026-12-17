@@ -77,7 +77,7 @@ func parseLog(raw string) logEntry {
 }
 
 func (m *Model) logLines(w int) []string {
-	logs := m.logs.entries(m.snapshot)
+	logs := m.logs.entries(m.connection.snapshot)
 	var rows []string
 	for _, raw := range logs {
 		rows = append(rows, m.logs.rows(raw, w)...)
@@ -117,8 +117,8 @@ func (m *Model) logBody(w, h int) string {
 	end := max(0, len(rows)-m.logs.offset)
 	start := max(0, end-max(0, h-1))
 	header := faint.Render("TIME     LEVEL SOURCE           MESSAGE")
-	if m.snapshot.LogError != "" {
-		header += "\n" + faint.Render(safe(m.snapshot.LogError))
+	if m.connection.snapshot.LogError != "" {
+		header += "\n" + faint.Render(safe(m.connection.snapshot.LogError))
 	}
 	if len(rows) == 0 {
 		if m.logs.filter != "" {
@@ -136,12 +136,12 @@ func (m *Model) logsView(w, h int) string {
 	}
 	if m.logs.filter != "" {
 		matches := 0
-		total := len(m.snapshot.Logs)
+		total := len(m.connection.snapshot.Logs)
 		if m.archivedLogs() {
 			matches = m.logs.archive.result.Matches
 			total = int(m.logs.archive.count)
 		} else {
-			for _, line := range m.snapshot.Logs {
+			for _, line := range m.connection.snapshot.Logs {
 				if m.logs.matches(line) {
 					matches++
 				}

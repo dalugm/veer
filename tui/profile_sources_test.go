@@ -34,18 +34,18 @@ func sourceModel(t *testing.T) *Model {
 		{ID: "d", Name: "东京 / Tokyo 02", SubscriptionID: "s1", Path: "/configs/tokyo2.json"},
 	}
 	m.config.Selected = "a"
-	m.info.ProxyProtocol = "socks"
+	m.connection.info.ProxyProtocol = "socks"
 	return m
 }
 
 func TestProfileSourcesCombineWithSearchAndSurviveRefresh(t *testing.T) {
 	m := sourceModel(t)
 	clickText(t, m, "Work")
-	if !slices.Equal(m.visibleProfiles(), []int{2}) || m.cursor != 2 {
+	if !slices.Equal(m.visibleProfiles(), []int{2}) || m.profiles.cursor != 2 {
 		t.Fatal("wrong source after wide text")
 	}
 	press(m, '[')
-	if !slices.Equal(m.visibleProfiles(), []int{1, 3}) || m.cursor != 1 {
+	if !slices.Equal(m.visibleProfiles(), []int{1, 3}) || m.profiles.cursor != 1 {
 		t.Fatal("source did not preserve underlying indices")
 	}
 	view := ansi.Strip(m.View().Content)
@@ -56,7 +56,7 @@ func TestProfileSourcesCombineWithSearchAndSurviveRefresh(t *testing.T) {
 	press(m, '/')
 	press(m, '2')
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.cursor != 3 || len(m.visibleProfiles()) != 1 {
+	if m.profiles.cursor != 3 || len(m.visibleProfiles()) != 1 {
 		t.Fatal("search ignored source")
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
@@ -79,9 +79,9 @@ func TestProfileSourcesCombineWithSearchAndSurviveRefresh(t *testing.T) {
 
 func TestProfilesShowActualRunningSelection(t *testing.T) {
 	m := sourceModel(t)
-	m.activeConnection = &connectionDetails{profile: m.config.Profiles[1]}
-	m.snapshot.State = session.Running
-	m.cursor = 2
+	m.connection.active = &connectionDetails{profile: m.config.Profiles[1]}
+	m.connection.snapshot.State = session.Running
+	m.profiles.cursor = 2
 	view := ansi.Strip(m.View().Content)
 	for _, line := range strings.Split(view, "\n") {
 		if strings.Contains(line, "Running") && !strings.Contains(line, "Tokyo 01") ||
@@ -136,7 +136,7 @@ func TestConnectFocusedNeverStartsHiddenProfile(t *testing.T) {
 		p := m.config.Profiles[0]
 		p.ID, p.Name = "two", "Work"
 		m.config.Profiles = append(m.config.Profiles, p)
-		m.profileFilter = "Work"
+		m.profiles.filter = "Work"
 		m.ensureProfileCursor()
 		if failSave {
 			m.path = t.TempDir()
@@ -147,10 +147,10 @@ func TestConnectFocusedNeverStartsHiddenProfile(t *testing.T) {
 			if !m.bad || b.starts != 0 || m.config.Selected != "one" {
 				t.Fatal("failed save connected a profile")
 			}
-		} else if b.starts != 1 || m.config.Selected != "two" || m.activeConnection.profile.ID != "two" {
+		} else if b.starts != 1 || m.config.Selected != "two" || m.connection.active.profile.ID != "two" {
 			t.Fatal("did not connect the focused profile")
 		}
-		m.profileFilter = "missing"
+		m.profiles.filter = "missing"
 		m.ensureProfileCursor()
 		if m.connectFocused() != nil {
 			t.Fatal("empty filter acted on hidden profile")
@@ -165,13 +165,13 @@ func TestCancelAfterSelectionWriteDoesNotConnect(t *testing.T) {
 	p := m.config.Profiles[0]
 	p.ID, p.Name = "two", "Second"
 	m.config.Profiles = append(m.config.Profiles, p)
-	m.cursor = 1
+	m.profiles.cursor = 1
 	save := m.connectFocused()
 	result := save()
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	_, cmd := m.Update(result)
 	runCommands(m, cmd)
-	if m.config.Selected != "two" || b.starts != 0 || m.busy {
+	if m.config.Selected != "two" || b.starts != 0 || m.op.busy {
 		t.Fatal("cancel must retain the committed choice without starting Xray")
 	}
 }

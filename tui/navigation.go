@@ -43,7 +43,7 @@ func (m *Model) navigationRows() int {
 func (m *Model) logHeight() int { return max(1, m.height-13) }
 
 func (m *Model) maxLogOffset() int {
-	return m.logs.maxOffset(m.snapshot, m.logWidth(), m.logHeight())
+	return m.logs.maxOffset(m.connection.snapshot, m.logWidth(), m.logHeight())
 }
 
 func (m *Model) logWidth() int {
@@ -55,11 +55,11 @@ func (m *Model) moveNavigation(delta int) {
 	case Profiles:
 		indices := m.visibleProfiles()
 		if len(indices) == 0 {
-			m.cursor = -1
+			m.profiles.cursor = -1
 			return
 		}
-		pos := max(0, slices.Index(indices, m.cursor))
-		m.cursor = indices[min(len(indices)-1, max(0, pos+delta))]
+		pos := max(0, slices.Index(indices, m.profiles.cursor))
+		m.profiles.cursor = indices[min(len(indices)-1, max(0, pos+delta))]
 	case Logs:
 		m.logs.offset = min(
 			m.maxLogOffset(),
@@ -73,12 +73,12 @@ func (m *Model) jumpNavigation(last bool) {
 	case Profiles:
 		indices := m.visibleProfiles()
 		if len(indices) == 0 {
-			m.cursor = -1
+			m.profiles.cursor = -1
 			return
 		}
-		m.cursor = indices[0]
+		m.profiles.cursor = indices[0]
 		if last {
-			m.cursor = indices[len(indices)-1]
+			m.profiles.cursor = indices[len(indices)-1]
 		}
 	case Logs:
 		m.logs.offset = 0

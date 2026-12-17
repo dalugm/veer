@@ -10,7 +10,14 @@ import (
 	"github.com/dalugm/veer/engine"
 	"github.com/dalugm/veer/geofile"
 	"github.com/dalugm/veer/privilege"
+	"github.com/dalugm/veer/session"
 )
+
+type connectionState struct {
+	snapshot session.Snapshot
+	active   *connectionDetails
+	info     engine.Info
+}
 
 func (m *Model) connect() tea.Cmd {
 	return m.prepareConnection(false)
@@ -36,7 +43,7 @@ func (m *Model) prepareConnection(restart bool) tea.Cmd {
 	o := engine.Options{
 		Binary:         m.config.EnginePath,
 		Config:         p.Path,
-		GeoDir:         m.geoDir,
+		GeoDir:         m.geo.dir,
 		NetworkService: m.config.NetworkService,
 	}
 	dns, err := m.config.DNSServers()
@@ -85,7 +92,7 @@ func (m *Model) prepareConnection(restart bool) tea.Cmd {
 
 func (m *Model) prepared(msg prepareMsg) tea.Cmd {
 	cancelled := msg.ctx.Err() != nil
-	m.cancelWork()
+	m.op.cancel()
 	m.finishWork()
 	if cancelled {
 		m.notice = "Connection attempt cancelled."
@@ -99,7 +106,7 @@ func (m *Model) prepared(msg prepareMsg) tea.Cmd {
 		}
 		return nil
 	}
-	m.info = msg.info
+	m.connection.info = msg.info
 	if msg.info.TUN && !privilege.Elevated() {
 		return m.beginAuthorization(msg.options, msg.restart)
 	}
@@ -128,7 +135,7 @@ func (m *Model) runStart(o engine.Options) tea.Cmd {
 }
 
 func (m *Model) restart() tea.Cmd {
-	if m.quitting || m.busy {
+	if m.quitting || m.op.busy {
 		return nil
 	}
 	if !m.running() {
@@ -163,9 +170,9 @@ func (m *Model) stopBackend() error {
 
 func (m *Model) stop() tea.Cmd {
 	quit := m.quitting
-	m.busy = true
-	m.busyLabel = "Stopping Xray…"
-	m.notice = m.busyLabel
+	m.op.busy = true
+	m.op.label = "Stopping Xray…"
+	m.notice = m.op.label
 	return func() tea.Msg {
 		if quit {
 			m.workers.close()
@@ -176,7 +183,7 @@ func (m *Model) stop() tea.Cmd {
 }
 
 func (m *Model) quit() tea.Cmd {
-	m.modes.stop()
+	m.profiles.modes.stop()
 	m.updates.cancelCheck()
 	m.updates.checkAfterSave = false
 	m.logs.archive.clear()
@@ -185,8 +192,8 @@ func (m *Model) quit() tea.Cmd {
 	if m.auth != nil {
 		m.auth.input.SetValue("")
 	}
-	if m.cancelWork != nil {
-		m.cancelWork()
+	if m.op.cancel != nil {
+		m.op.cancel()
 	}
 	// Consume an outstanding channel write before closing the worker queue.
 	// If cleanup fails, the UI must resume with the preference saved on disk.

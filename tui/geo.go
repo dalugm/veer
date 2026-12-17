@@ -11,6 +11,12 @@ import (
 	"github.com/dalugm/veer/settings"
 )
 
+type geoState struct {
+	dir   string
+	seq   uint64
+	files []geofile.FileInfo
+}
+
 type geoChoice struct{ value, label string }
 
 var (
@@ -31,10 +37,17 @@ func (m *Model) openGeo() tea.Cmd {
 		[]string{"", ""},
 	)
 	m.notice = ""
-	if m.config.GeoRuleset == "loyalsoldier" {
-		m.form.geoRuleset = 1
-	}
+	m.form.geoRuleset = m.geoRulesetIndex()
 	return nil
+}
+
+func (m *Model) geoRulesetIndex() int {
+	for i, ruleset := range geoRulesets {
+		if ruleset.value == m.config.GeoRuleset {
+			return i
+		}
+	}
+	return 0
 }
 
 type geoUpdatedMsg struct {
@@ -46,7 +59,7 @@ type geoUpdatedMsg struct {
 func (m *Model) submitGeo() tea.Cmd {
 	ruleset := geoRulesets[m.form.geoRuleset].value
 	source := geoSources[m.form.geoSource].value
-	c, path, dir := m.config, m.path, m.geoDir
+	c, path, dir := m.config, m.path, m.geo.dir
 	ctx, cancel := m.begin("Downloading and verifying Geo assets…")
 	report := m.startDownload("Geo")
 	return m.workers.track(func() tea.Msg {
@@ -100,7 +113,7 @@ func (f *form) geoSourceView(field int) string {
 
 func (m *Model) geoUpdateView(w, h int) string {
 	f := m.form
-	lines := []string{"  " + fieldRow("Destination", profilePath(m.geoDir, w-6-fieldWidth))}
+	lines := []string{"  " + fieldRow("Destination", profilePath(m.geo.dir, w-6-fieldWidth))}
 	for i, label := range []string{"Ruleset", "Mirror"} {
 		marker := "  "
 		style := faint
@@ -110,7 +123,7 @@ func (m *Model) geoUpdateView(w, h int) string {
 		}
 		lines = append(lines, marker+style.Width(fieldWidth).Render(label)+f.geoSourceView(i))
 	}
-	if !m.busy {
+	if !m.op.busy {
 		lines = append(
 			lines,
 			panelRule(w-4),
@@ -126,10 +139,10 @@ type geoInfoMsg struct {
 }
 
 func (m *Model) loadGeoInfo() tea.Cmd {
-	m.geoSeq++
-	seq := m.geoSeq
-	dir := m.geoDir
-	m.geoFiles = nil
+	m.geo.seq++
+	seq := m.geo.seq
+	dir := m.geo.dir
+	m.geo.files = nil
 	ctx := m.ctx
 	if ctx == nil {
 		ctx = context.Background()
@@ -140,11 +153,11 @@ func (m *Model) loadGeoInfo() tea.Cmd {
 }
 
 func (m *Model) geoAssetsView(width int) string {
-	lines := []string{fieldRow("Directory", profilePath(m.geoDir, width-fieldWidth))}
-	if m.geoFiles == nil {
+	lines := []string{fieldRow("Directory", profilePath(m.geo.dir, width-fieldWidth))}
+	if m.geo.files == nil {
 		return strings.Join(append(lines, "Reading assets…"), "\n")
 	}
-	for _, file := range m.geoFiles {
+	for _, file := range m.geo.files {
 		status := ""
 		switch {
 		case os.IsNotExist(file.Err):

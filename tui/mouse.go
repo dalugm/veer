@@ -42,7 +42,7 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 	if msg.Y == 2 {
 		return m.clickTab(msg)
 	}
-	if m.busy || !m.inBody(msg.X, msg.Y) {
+	if m.op.busy || !m.inBody(msg.X, msg.Y) {
 		return nil
 	}
 	x, y := msg.X-bodyLeft, msg.Y-bodyTop
@@ -67,7 +67,7 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 		}
 		window := m.profileWindow(indices, m.navigationRows())
 		if row := y - 2; row >= 0 && row < len(window) {
-			m.cursor = window[row]
+			m.profiles.cursor = window[row]
 		}
 	}
 	return nil
@@ -87,7 +87,7 @@ func (m *Model) wheel(msg tea.MouseWheelMsg) tea.Cmd {
 		m.detailsKey(direction)
 		return nil
 	}
-	if !m.tabsClickable() || m.busy || !m.inBody(msg.X, msg.Y) {
+	if !m.tabsClickable() || m.op.busy || !m.inBody(msg.X, msg.Y) {
 		return nil
 	}
 	m.pendingG = false

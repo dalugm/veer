@@ -64,17 +64,17 @@ func TestTrafficRatesAndResets(t *testing.T) {
 func TestTrafficAvailabilityAndReconnect(t *testing.T) {
 	m := newTestModel(t)
 	now := time.Unix(100, 0)
-	m.snapshot = session.Snapshot{State: session.Running, PID: 10, Since: now}
+	m.connection.snapshot = session.Snapshot{State: session.Running, PID: 10, Since: now}
 	m.observeTraffic(now)
 	if got := m.trafficStatus(); got != "Waiting for samples" {
 		t.Fatal(got)
 	}
-	m.snapshot.Traffic = engine.Traffic{Upload: 100, Download: 200, At: now}
+	m.connection.snapshot.Traffic = engine.Traffic{Upload: 100, Download: 200, At: now}
 	m.observeTraffic(now)
 	if got := m.trafficStatus(); got != "Measuring" {
 		t.Fatal(got)
 	}
-	m.snapshot.Traffic = engine.Traffic{Upload: 110, Download: 220, At: now.Add(time.Second)}
+	m.connection.snapshot.Traffic = engine.Traffic{Upload: 110, Download: 220, At: now.Add(time.Second)}
 	m.observeTraffic(now.Add(time.Second))
 	if got := m.trafficStatus(); got != "Live" {
 		t.Fatal(got)
@@ -86,18 +86,18 @@ func TestTrafficAvailabilityAndReconnect(t *testing.T) {
 	if got := ansi.Strip(m.trafficView(58, 8)); !strings.Contains(got, "↑ —") {
 		t.Fatal(got)
 	}
-	m.snapshot.TrafficError = "rpc unavailable\x1b[31m"
+	m.connection.snapshot.TrafficError = "rpc unavailable\x1b[31m"
 	if got := m.trafficStatus(); got != "Unavailable" {
 		t.Fatal(got)
 	}
-	m.snapshot.TrafficError = ""
-	m.snapshot.Since = now.Add(6 * time.Second)
-	m.snapshot.Traffic = engine.Traffic{Upload: 1, Download: 2, At: now.Add(6 * time.Second)}
+	m.connection.snapshot.TrafficError = ""
+	m.connection.snapshot.Since = now.Add(6 * time.Second)
+	m.connection.snapshot.Traffic = engine.Traffic{Upload: 1, Download: 2, At: now.Add(6 * time.Second)}
 	m.observeTraffic(now.Add(6 * time.Second))
 	if len(m.traffic.points) != 0 || m.traffic.upload != 1 {
 		t.Fatal("reconnect did not reset history")
 	}
-	m.snapshot.State = session.Stopped
+	m.connection.snapshot.State = session.Stopped
 	if got := m.trafficStatus(); got != "Offline" {
 		t.Fatal(got)
 	}
@@ -202,14 +202,14 @@ func TestSettingsDNSModeValidation(t *testing.T) {
 func TestTrafficLivePreview(t *testing.T) {
 	m := newTestModel(t)
 	now := time.Unix(100, 0)
-	m.snapshot = session.Snapshot{State: session.Running, PID: 42, Since: time.Now()}
+	m.connection.snapshot = session.Snapshot{State: session.Running, PID: 42, Since: time.Now()}
 	for i := range 16 {
-		m.snapshot.Traffic = engine.Traffic{
+		m.connection.snapshot.Traffic = engine.Traffic{
 			Upload:   uint64(i*i) * 1024,
 			Download: uint64(i*i) * 10240,
 			At:       now.Add(time.Duration(i) * time.Second),
 		}
-		m.observeTraffic(m.snapshot.Traffic.At)
+		m.observeTraffic(m.connection.snapshot.Traffic.At)
 	}
 	for _, size := range [][2]int{{60, 18}, {80, 24}, {120, 36}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})

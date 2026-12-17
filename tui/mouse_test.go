@@ -36,19 +36,19 @@ func TestProfileMouseUsesVisibleRowsAndRespectsModals(t *testing.T) {
 	m.config.Selected = "a"
 	press(m, 'G')
 	clickText(t, m, "Gamma")
-	if m.cursor != 2 || m.config.Selected != "a" || m.busy {
+	if m.profiles.cursor != 2 || m.config.Selected != "a" || m.op.busy {
 		t.Fatal("click must only focus the visible row")
 	}
 	wheel := tea.MouseWheelMsg{Button: tea.MouseWheelDown, X: 4, Y: 9}
 	m.confirmation = "remove"
 	m.Update(wheel)
 	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 4, Y: 9})
-	if m.cursor != 2 {
+	if m.profiles.cursor != 2 {
 		t.Fatal("mouse input passed through confirmation")
 	}
 	m.confirmation = ""
 	m.Update(wheel)
-	if m.cursor != 3 {
+	if m.profiles.cursor != 3 {
 		t.Fatal("wheel did not focus the next profile")
 	}
 }

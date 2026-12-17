@@ -28,7 +28,7 @@ func TestResetLogSessionDiscardsQueuedPage(t *testing.T) {
 	m := newTestModel(t)
 	path := filepath.Join(t.TempDir(), "session.log")
 	appendArchiveLines(t, path, 0, 10)
-	m.snapshot.LogArchive, m.snapshot.LogCount, m.logs.filter = path, 10, "needle"
+	m.connection.snapshot.LogArchive, m.connection.snapshot.LogCount, m.logs.filter = path, 10, "needle"
 	queued := m.searchArchive(0)()
 	m.logs.offset = 2
 	m.logs.resetSession()
@@ -48,12 +48,12 @@ func TestScrolledArchiveKeepsItsPageAndPaginationWhileStreaming(t *testing.T) {
 			m.page, m.width, m.height = Logs, 120, 30
 			path := filepath.Join(t.TempDir(), "session.log")
 			appendArchiveLines(t, path, 0, 1001)
-			m.snapshot.LogArchive, m.snapshot.LogCount, m.logs.filter = path, 1001, "needle"
+			m.connection.snapshot.LogArchive, m.connection.snapshot.LogCount, m.logs.filter = path, 1001, "needle"
 			m.Update(m.searchArchive(tc.skip)())
 			m.logs.offset = tc.offset
 			before := m.logBody(m.logWidth(), m.navigationRows()+1)
 			appendArchiveLines(t, path, 1001, 1011)
-			m.snapshot.LogCount = 1011
+			m.connection.snapshot.LogCount = 1011
 			if cmd := m.refreshArchiveSearch(); cmd != nil {
 				m.Update(cmd())
 			}
@@ -69,7 +69,7 @@ func TestScrolledArchiveKeepsItsPageAndPaginationWhileStreaming(t *testing.T) {
 			}
 			apply(m.pageKey("home"))
 			appendArchiveLines(t, path, 1011, 1021)
-			m.snapshot.LogCount = 1021
+			m.connection.snapshot.LogCount = 1021
 			var matches []string
 			for {
 				matches = append(matches, m.logs.archive.result.Lines...)
@@ -102,10 +102,10 @@ func TestScrollingDiscardsAnInflightArchiveRefresh(t *testing.T) {
 	m.page, m.width, m.height = Logs, 120, 30
 	path := filepath.Join(t.TempDir(), "session.log")
 	appendArchiveLines(t, path, 0, 1001)
-	m.snapshot.LogArchive, m.snapshot.LogCount, m.logs.filter = path, 1001, "needle"
+	m.connection.snapshot.LogArchive, m.connection.snapshot.LogCount, m.logs.filter = path, 1001, "needle"
 	m.Update(m.searchArchive(0)())
 	appendArchiveLines(t, path, 1001, 1011)
-	m.snapshot.LogCount = 1011
+	m.connection.snapshot.LogCount = 1011
 	pending := m.refreshArchiveSearch()
 	if pending == nil {
 		t.Fatal("live search did not refresh")

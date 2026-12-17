@@ -74,7 +74,7 @@ func TestConnectUsesInstalledGeoInPlace(t *testing.T) {
 	m := newTestModel(t)
 	source := t.TempDir()
 	t.Setenv("XRAY_LOCATION_ASSET", source)
-	m.geoDir = engine.GeoDirectory(m.config.EnginePath, settings.GeoDirectory(m.path))
+	m.geo.dir = engine.GeoDirectory(m.config.EnginePath, settings.GeoDirectory(m.path))
 	fixtures := map[string][]byte{
 		"geosite.dat": []byte("\x0a\x15\x0a\x02CN\x12\x0f\x08\x02\x12\x0bexample.com"),
 		"geoip.dat":   []byte("\x0a\x0e\x0a\x02CN\x12\x08\x0a\x04\xc0\x00\x02\x00\x10\x18"),
@@ -198,7 +198,7 @@ func TestGeoSourceSelector(t *testing.T) {
 	}
 	m.Update(tea.PasteMsg{Content: "invalid-source"})
 	press(m, 'x')
-	if m.form.geoSource != 2 || m.busy {
+	if m.form.geoSource != 2 || m.op.busy {
 		t.Fatal("typing changed source or started download")
 	}
 	for _, tc := range []struct {
@@ -253,7 +253,7 @@ func TestGeoAssetsRefreshAndCompactView(t *testing.T) {
 	old := m.loadGeoInfo()()
 	m.loadGeoInfo()
 	m.Update(old)
-	if m.geoFiles != nil {
+	if m.geo.files != nil {
 		t.Fatal("stale read changed current assets")
 	}
 	_, cmd = m.Update(geoUpdatedMsg{ruleset: "xray"})
@@ -261,7 +261,7 @@ func TestGeoAssetsRefreshAndCompactView(t *testing.T) {
 		t.Fatal("download did not refresh the shared assets")
 	}
 	runCommands(m, cmd)
-	if len(m.geoFiles) != 2 {
+	if len(m.geo.files) != 2 {
 		t.Fatal("shared assets were not reloaded")
 	}
 }
@@ -275,7 +275,7 @@ func TestGeoRefreshesInstalledFilesWhenSavingRulesetFails(t *testing.T) {
 		t.Fatal("expected an asset refresh and a settings error")
 	}
 	runCommands(m, cmd)
-	if len(m.geoFiles) != 2 || m.config.GeoRuleset != "xray" || m.form == nil {
+	if len(m.geo.files) != 2 || m.config.GeoRuleset != "xray" || m.form == nil {
 		t.Fatal("lost the updated files, the previous preference or the option to retry")
 	}
 }
@@ -283,7 +283,7 @@ func TestGeoRefreshesInstalledFilesWhenSavingRulesetFails(t *testing.T) {
 func TestGeoAssetsVersionsFitSmallTerminal(t *testing.T) {
 	m := newTestModel(t)
 	m.page = Tools
-	m.geoFiles = []geofile.FileInfo{
+	m.geo.files = []geofile.FileInfo{
 		{Name: "geosite.dat", Version: "202609072354", Updated: time.Now()},
 		{Name: "geoip.dat", Version: "202609072354", Updated: time.Now()},
 	}
@@ -306,16 +306,16 @@ func TestGeoKeyboardSelectionAndSubmit(t *testing.T) {
 	}
 	press(m, 'k')
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !m.busy || cmd == nil {
+	if !m.op.busy || cmd == nil {
 		t.Fatal("Enter on ruleset did not start download")
 	}
 	press(m, '?')
-	if !m.showHelp || !m.busy {
+	if !m.showHelp || !m.op.busy {
 		t.Fatal("Geo download did not allow opening help")
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if m.showHelp || !m.busy || m.notice == "Cancelling…" {
+	if m.showHelp || !m.op.busy || m.notice == "Cancelling…" {
 		t.Fatal("closing help cancelled the download")
 	}
-	m.cancelWork()
+	m.op.cancel()
 }

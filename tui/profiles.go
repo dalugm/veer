@@ -11,11 +11,18 @@ import (
 	"github.com/dalugm/veer/session"
 )
 
+type profileState struct {
+	cursor int
+	filter string
+	source sourceFilter
+	modes  profileModes
+}
+
 func (m *Model) visibleProfiles() []int {
-	query := strings.ToLower(strings.TrimSpace(m.profileFilter))
+	query := strings.ToLower(strings.TrimSpace(m.profiles.filter))
 	indices := make([]int, 0, len(m.config.Profiles))
 	for i, p := range m.config.Profiles {
-		if !m.profileSource.matches(p.SubscriptionID) {
+		if !m.profiles.source.matches(p.SubscriptionID) {
 			continue
 		}
 		if query != "" {
@@ -35,11 +42,11 @@ func (m *Model) visibleProfiles() []int {
 }
 
 func (m *Model) restoreProfileCursor(id string) {
-	m.cursor = min(m.cursor, len(m.config.Profiles)-1)
+	m.profiles.cursor = min(m.profiles.cursor, len(m.config.Profiles)-1)
 	if id != "" {
 		for i, p := range m.config.Profiles {
 			if p.ID == id {
-				m.cursor = i
+				m.profiles.cursor = i
 				break
 			}
 		}
@@ -50,17 +57,17 @@ func (m *Model) restoreProfileCursor(id string) {
 func (m *Model) ensureProfileCursor() {
 	indices := m.visibleProfiles()
 	if len(indices) == 0 {
-		m.cursor = -1
+		m.profiles.cursor = -1
 		return
 	}
-	if !slices.Contains(indices, m.cursor) {
-		m.cursor = indices[0]
+	if !slices.Contains(indices, m.profiles.cursor) {
+		m.profiles.cursor = indices[0]
 	}
 }
 
 func (m *Model) hasFocusedProfile() bool {
-	return m.cursor >= 0 && m.cursor < len(m.config.Profiles) &&
-		slices.Contains(m.visibleProfiles(), m.cursor)
+	return m.profiles.cursor >= 0 && m.profiles.cursor < len(m.config.Profiles) &&
+		slices.Contains(m.visibleProfiles(), m.profiles.cursor)
 }
 
 func (m *Model) profileHeader(w, total int) (string, []sourceHit) {
@@ -68,11 +75,11 @@ func (m *Model) profileHeader(w, total int) (string, []sourceHit) {
 	if total == 1 {
 		count = "1 profile"
 	}
-	if m.profileFilter != "" || m.profileSource != (sourceFilter{}) {
+	if m.profiles.filter != "" || m.profiles.source != (sourceFilter{}) {
 		count = fmt.Sprintf("%d/%d", total, len(m.config.Profiles))
 	}
-	if m.profileFilter != "" {
-		count = clip("/ "+safe(m.profileFilter), w/3) + "  " + count
+	if m.profiles.filter != "" {
+		count = clip("/ "+safe(m.profiles.filter), w/3) + "  " + count
 	}
 	left := keySearch.action("Search profiles")
 	var hits []sourceHit
@@ -83,7 +90,7 @@ func (m *Model) profileHeader(w, total int) (string, []sourceHit) {
 }
 
 func (m *Model) profileWindow(indices []int, rows int) []int {
-	position := slices.Index(indices, m.cursor)
+	position := slices.Index(indices, m.profiles.cursor)
 	start := max(0, position-rows+1)
 	return indices[start:min(len(indices), start+rows)]
 }
@@ -134,15 +141,15 @@ func (m *Model) profileBody(w, h int) string {
 		p := m.config.Profiles[i]
 		mode, source := m.profileLabels(p)
 		status := ""
-		if m.activeConnection != nil && m.snapshot.State == session.Running &&
-			p.ID == m.activeConnection.profile.ID {
+		if m.connection.active != nil && m.connection.snapshot.State == session.Running &&
+			p.ID == m.connection.active.profile.ID {
 			status = accent.Render("● Running")
 		} else if p.ID != "" &&
 			p.ID == m.config.Selected {
 			status = "Selected"
 		}
 		mark := "  "
-		if i == m.cursor {
+		if i == m.profiles.cursor {
 			mark = focusMarker
 		}
 		name := safe(p.Name)
@@ -150,13 +157,13 @@ func (m *Model) profileBody(w, h int) string {
 			name = strings.TrimPrefix(name, source+" / ")
 		}
 		line := columns(mark+name, mode, status, source, p.Path)
-		if i == m.cursor {
+		if i == m.profiles.cursor {
 			line = focused.Render(line)
 		}
 		lines = append(lines, line)
 	}
-	if slices.Contains(indices, m.cursor) {
-		p := m.config.Profiles[m.cursor]
+	if slices.Contains(indices, m.profiles.cursor) {
+		p := m.config.Profiles[m.profiles.cursor]
 		label := faint.Render("Focused  ") + strong.Render(safe(p.Name))
 		actions := keyDetails.styledHint()
 		if source, ok := m.config.Subscription(p.SubscriptionID); ok {

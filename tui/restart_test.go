@@ -84,7 +84,7 @@ func restartModel(t *testing.T) (*Model, *restartBackend) {
 	}
 	m.config.Profiles = []settings.Profile{{ID: "one", Engine: "xray", Path: path}}
 	m.config.Selected = "one"
-	m.info = inspectSelected(m.config)
+	m.connection.info = inspectSelected(m.config)
 	m.Update(sessionMsg{started: true, version: m.version})
 	m.readVersion = func(context.Context, string) (string, error) { return "Xray 1.1.0", nil }
 	return m, b
@@ -118,7 +118,7 @@ func TestUpdatePromptsAndKeepsRunningVersionUntilRestart(t *testing.T) {
 			_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		}
 		runCommands(m, cmd)
-		if b.stops != 1 || b.starts != 1 || m.coreLabel() != "Xray 1.1.0 · Preview" || m.busy {
+		if b.stops != 1 || b.starts != 1 || m.coreLabel() != "Xray 1.1.0 · Preview" || m.op.busy {
 			t.Fatalf(
 				"restart: stops=%d starts=%d version=%s notice=%s",
 				b.stops,
@@ -149,7 +149,7 @@ func TestRestartFailureAndCancellationDoNotStartAnotherCore(t *testing.T) {
 		cmd := m.restart()
 		msg := cmd()
 		if kind == "cancel" {
-			m.cancelWork()
+			m.op.cancel()
 		}
 		_, next := m.Update(msg)
 		runCommands(m, next)
@@ -159,7 +159,7 @@ func TestRestartFailureAndCancellationDoNotStartAnotherCore(t *testing.T) {
 		if kind == "stop failure" && m.coreLabel() != "Xray 1.0.0 · Stable" {
 			t.Fatal("failed stop lost running version")
 		}
-		if kind == "start failure" && (m.activeConnection != nil || !m.bad) {
+		if kind == "start failure" && (m.connection.active != nil || !m.bad) {
 			t.Fatal("failed new core shown as running")
 		}
 	}
@@ -167,7 +167,7 @@ func TestRestartFailureAndCancellationDoNotStartAnotherCore(t *testing.T) {
 
 func TestOverviewPreservesRunningPrereleaseVersion(t *testing.T) {
 	m, _ := restartModel(t)
-	m.activeConnection.version = "Xray 1.2.0 (Xray, Penetrates Everything.) v1.2.0-rc.2 (go1.27 darwin/arm64)"
+	m.connection.active.version = "Xray 1.2.0 (Xray, Penetrates Everything.) v1.2.0-rc.2 (go1.27 darwin/arm64)"
 	m.Update(
 		updateInstalledMsg{result: update.Result{Version: "v1.2.0", VersionOutput: "Xray 1.2.0"}},
 	)
@@ -204,7 +204,7 @@ func TestRestartPreflightPreservesLiveConnection(t *testing.T) {
 			}
 			_, next := m.Update(result)
 			runCommands(m, next)
-			if b.stops != 0 || b.starts != 0 || !m.running() || m.busy ||
+			if b.stops != 0 || b.starts != 0 || !m.running() || m.op.busy ||
 				m.bad != (kind != "cancel") {
 				t.Fatalf("preflight disrupted connection: %+v, notice %q", b, m.notice)
 			}
@@ -216,7 +216,7 @@ func TestOverviewRetainsLaunchDetailsUntilDisconnect(t *testing.T) {
 	m, b := restartModel(t)
 	m.config.Profiles[0].Name = "Current"
 	m.config.DNSMode = "auto"
-	m.info = engine.Info{TUN: true, TUNIPv4: true}
+	m.connection.info = engine.Info{TUN: true, TUNIPv4: true}
 	m.Update(sessionMsg{started: true, version: "Xray 1.0.0"})
 	if !strings.Contains(m.updateView(100, 20), "Check for releases") {
 		t.Fatalf("ordinary start reported an update: %s", m.updates.status)
@@ -236,7 +236,7 @@ func TestOverviewRetainsLaunchDetailsUntilDisconnect(t *testing.T) {
 	b.state = session.Stopped
 	m.Update(sessionMsg{})
 	if !strings.Contains(strings.Join(m.detailLines(200), "\n"), "next.json") ||
-		m.activeConnection != nil {
+		m.connection.active != nil {
 		t.Fatal("disconnected view retained the old configuration")
 	}
 }

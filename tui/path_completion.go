@@ -114,7 +114,7 @@ func (m *Model) clearPathCompletion() {
 func (m *Model) requestPathCompletion() tea.Cmd {
 	m.clearPathCompletion()
 	f := m.form
-	if f == nil || !f.pathField() || m.busy {
+	if f == nil || !f.pathField() || m.op.busy {
 		return nil
 	}
 	text := f.inputs[f.focus].Value()
@@ -127,7 +127,7 @@ func (m *Model) requestPathCompletion() tea.Cmd {
 }
 
 func (m *Model) pathQueryCurrent(query pathQueryMsg) bool {
-	return m.form == query.form && m.form != nil && m.form.pathField() && !m.busy &&
+	return m.form == query.form && m.form != nil && m.form.pathField() && !m.op.busy &&
 		m.form.pathSeq == query.seq
 }
 

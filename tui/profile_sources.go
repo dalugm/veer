@@ -26,11 +26,11 @@ type sourceChoice struct {
 func (m *Model) sources() ([]sourceChoice, int) {
 	choices := []sourceChoice{{name: "All"}, {name: "Local", filter: sourceFilter{local: true}}}
 	active := 0
-	if m.profileSource.local {
+	if m.profiles.source.local {
 		active = 1
 	}
 	for _, source := range m.config.Subscriptions {
-		if m.profileSource.id == source.ID {
+		if m.profiles.source.id == source.ID {
 			active = len(choices)
 		}
 		choices = append(choices, sourceChoice{sourceFilter{id: source.ID}, safe(source.Name)})
@@ -39,7 +39,7 @@ func (m *Model) sources() ([]sourceChoice, int) {
 }
 
 func (m *Model) setSource(filter sourceFilter) {
-	m.profileSource = filter
+	m.profiles.source = filter
 	m.pendingG = false
 	m.ensureProfileCursor()
 }

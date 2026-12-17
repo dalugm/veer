@@ -66,7 +66,7 @@ func (m *Model) openEdit() tea.Cmd {
 	if !m.hasFocusedProfile() {
 		return nil
 	}
-	p := m.config.Profiles[m.cursor]
+	p := m.config.Profiles[m.profiles.cursor]
 	if source, ok := m.config.Subscription(p.SubscriptionID); ok {
 		m.openSubscription(source)
 		return nil
@@ -110,9 +110,9 @@ func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 			return nil
 		}
 		if keyCancel.matches(key.String()) {
-			if m.busy {
-				if m.cancelWork != nil {
-					m.cancelWork()
+			if m.op.busy {
+				if m.op.cancel != nil {
+					m.op.cancel()
 					m.notice = "Cancelling…"
 				}
 				return nil
@@ -123,7 +123,7 @@ func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 			m.bad = false
 			return nil
 		}
-		if m.busy {
+		if m.op.busy {
 			return nil
 		}
 		if f.subscriptionURLField() && keyReveal.matches(key.String()) {
@@ -185,7 +185,7 @@ func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 			return tea.Batch(f.inputs[f.focus].Focus(), m.requestPathCompletion())
 		}
 	}
-	if m.busy || f.geoSourceField() || f.subscriptionModeField() {
+	if m.op.busy || f.geoSourceField() || f.subscriptionModeField() {
 		return nil
 	}
 	before, pos := f.inputs[f.focus].Value(), f.inputs[f.focus].Position()
@@ -200,7 +200,7 @@ func (m *Model) updateForm(message tea.Msg) tea.Cmd {
 
 func (m *Model) submitForm() tea.Cmd {
 	f := m.form
-	if f == nil || m.busy {
+	if f == nil || m.op.busy {
 		return nil
 	}
 	m.clearPathCompletion()
@@ -214,7 +214,7 @@ func (m *Model) submitForm() tea.Cmd {
 	for i := range values {
 		values[i] = strings.TrimSpace(f.inputs[i].Value())
 	}
-	kind, cursor := f.kind, m.cursor
+	kind, cursor := f.kind, m.profiles.cursor
 	return m.saveConfig("Saving…", "Saved.", func(c *settings.Config) error {
 		switch kind {
 		case "import":

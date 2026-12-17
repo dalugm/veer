@@ -38,7 +38,7 @@ func (m *Model) openQR() tea.Cmd {
 		p, ok = m.config.Active()
 	case Profiles:
 		if m.hasFocusedProfile() {
-			p, ok = m.config.Profiles[m.cursor], true
+			p, ok = m.config.Profiles[m.profiles.cursor], true
 		}
 	default:
 		return nil

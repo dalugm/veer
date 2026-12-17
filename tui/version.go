@@ -105,8 +105,8 @@ func (m *Model) coreLabel() string {
 	version := m.version
 	if m.running() {
 		version = "Unavailable"
-		if m.activeConnection != nil {
-			version = m.activeConnection.version
+		if m.connection.active != nil {
+			version = m.connection.active.version
 		}
 	}
 	return m.versionLabel(version)

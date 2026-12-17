@@ -36,8 +36,8 @@ func (m *Model) restartStopped(msg restartStoppedMsg) tea.Cmd {
 	cancelled := msg.ctx.Err() != nil
 	// Windows prompts for elevation as the new helper launches.
 	needsUAC := m.auth != nil && m.auth.windows
-	if m.cancelWork != nil {
-		m.cancelWork()
+	if m.op.cancel != nil {
+		m.op.cancel()
 	}
 	m.sessionResult(sessionMsg{err: msg.err})
 	if msg.err != nil {
@@ -76,16 +76,16 @@ func (m *Model) sessionResult(msg sessionMsg) {
 	m.finishWork()
 	m.refreshSnapshot()
 	m.observeTraffic(time.Now())
-	if msg.started && msg.err == nil && m.snapshot.State == session.Running {
+	if msg.started && msg.err == nil && m.connection.snapshot.State == session.Running {
 		details := m.selectedDetails()
 		details.version = msg.version
-		m.activeConnection = &details
+		m.connection.active = &details
 		m.updates.started(msg.version, m.installedVersion())
 	}
 	m.bad = msg.err != nil
 	if msg.err != nil {
 		m.notice = msg.err.Error()
-	} else if m.snapshot.State == session.Running {
+	} else if m.connection.snapshot.State == session.Running {
 		m.notice = "Connected. Open Logs to inspect engine output."
 	} else {
 		m.notice = "Disconnected."
@@ -94,11 +94,11 @@ func (m *Model) sessionResult(msg sessionMsg) {
 
 // Clear the running details on both an explicit stop and an unexpected exit.
 func (m *Model) refreshSnapshot() {
-	m.snapshot = m.backend.Snapshot()
-	m.logs.observe(m.snapshot, m.logWidth(), m.logHeight())
-	if m.snapshot.State != session.Stopped && m.snapshot.State != session.Failed {
+	m.connection.snapshot = m.backend.Snapshot()
+	m.logs.observe(m.connection.snapshot, m.logWidth(), m.logHeight())
+	if m.connection.snapshot.State != session.Stopped && m.connection.snapshot.State != session.Failed {
 		return
 	}
-	m.activeConnection = nil
+	m.connection.active = nil
 	m.updates.stopped()
 }

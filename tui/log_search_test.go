@@ -16,7 +16,7 @@ import (
 func TestLogsSearchApplyCancelAndClear(t *testing.T) {
 	m := newTestModel(t)
 	m.page = Logs
-	m.snapshot.Logs = []string{"[access] accepted example.com", "[error] TLS timeout"}
+	m.connection.snapshot.Logs = []string{"[access] accepted example.com", "[error] TLS timeout"}
 	m.pageKey("/")
 	m.updateSearch(tea.KeyPressMsg{Code: 't', Text: "TLS"})
 	if m.logs.filter != "TLS" || len(m.logLines(120)) != 1 {
@@ -46,11 +46,11 @@ func TestLogsFilterIsLiteralAndFollowsNewMatches(t *testing.T) {
 	m := newTestModel(t)
 	m.page = Logs
 	m.logs.filter = "[ERROR]"
-	m.snapshot.Logs = []string{"[error] first", "unrelated"}
+	m.connection.snapshot.Logs = []string{"[error] first", "unrelated"}
 	if len(m.logLines(120)) != 1 {
 		t.Fatal("filter must be literal and case insensitive")
 	}
-	m.snapshot.Logs = append(m.snapshot.Logs, "[ERROR] second")
+	m.connection.snapshot.Logs = append(m.connection.snapshot.Logs, "[ERROR] second")
 	if len(m.logLines(120)) != 2 {
 		t.Fatal("new matches not included")
 	}
@@ -72,7 +72,7 @@ func TestArchiveSearchFindsOlderLogsAndNavigatesPages(t *testing.T) {
 	if err := os.WriteFile(path, []byte(data.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m.snapshot.LogArchive, m.snapshot.LogCount = path, 1001
+	m.connection.snapshot.LogArchive, m.connection.snapshot.LogCount = path, 1001
 	m.logs.filter = "needle"
 	apply := func(cmd tea.Cmd) {
 		t.Helper()
@@ -122,7 +122,7 @@ func TestUnchangedLogSearchInputPreservesRunningScan(t *testing.T) {
 	if err := os.WriteFile(path, []byte("needle\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m.snapshot.LogArchive, m.snapshot.LogCount = path, 1
+	m.connection.snapshot.LogArchive, m.connection.snapshot.LogCount = path, 1
 	m.logs.filter = "needle"
 	pending := m.searchArchive(0)
 	seq := m.logs.archive.seq
@@ -156,7 +156,7 @@ func TestCancelLogSearchRestoresArchivePageAndOffset(t *testing.T) {
 			if err := os.WriteFile(path, []byte(data.String()), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			m.snapshot.LogArchive, m.snapshot.LogCount = path, 1001
+			m.connection.snapshot.LogArchive, m.connection.snapshot.LogCount = path, 1001
 			m.logs.filter = "needle"
 			m.Update(m.searchArchive(400)())
 			m.logs.offset = 42
@@ -168,7 +168,7 @@ func TestCancelLogSearchRestoresArchivePageAndOffset(t *testing.T) {
 				}
 			}
 			appendArchiveLines(t, path, 1001, 1011)
-			m.snapshot.LogCount = 1011
+			m.connection.snapshot.LogCount = 1011
 			if cmd := m.updateSearch(tea.KeyPressMsg{Code: tea.KeyEscape}); cmd != nil {
 				m.Update(cmd())
 			}
@@ -199,7 +199,7 @@ func TestHomeThenForwardPaginationDoesNotRepeatMatches(t *testing.T) {
 	if err := os.WriteFile(path, []byte(data.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m.snapshot.LogArchive, m.snapshot.LogCount = path, 1001
+	m.connection.snapshot.LogArchive, m.connection.snapshot.LogCount = path, 1001
 	m.logs.filter = "needle"
 	m.Update(m.searchArchive(0)())
 	m.Update(m.pageKey("home")())

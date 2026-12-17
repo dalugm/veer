@@ -30,7 +30,7 @@ func (p *profileModes) stop() {
 // Built-in subscriptions already describe their mode. Inspect only local files
 // and custom templates, and never retain addresses or credentials in the cache.
 func (m *Model) loadProfileModes() tea.Cmd {
-	m.modes.stop()
+	m.profiles.modes.stop()
 	paths := make(map[string]string)
 	for _, p := range m.config.Profiles {
 		if s, ok := m.config.Subscription(p.SubscriptionID); ok && s.ConfigMode() != "custom" {
@@ -41,12 +41,12 @@ func (m *Model) loadProfileModes() tea.Cmd {
 		}
 	}
 	if len(paths) == 0 {
-		m.modes.paths = nil
+		m.profiles.modes.paths = nil
 		return nil
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.modes.cancel = cancel
-	seq := m.modes.seq
+	m.profiles.modes.cancel = cancel
+	seq := m.profiles.modes.seq
 	return m.workers.track(func() tea.Msg {
 		defer cancel()
 		for path := range paths {
@@ -90,11 +90,11 @@ func (m *Model) profileLabels(p settings.Profile) (mode, source string) {
 			return "TUN", source
 		}
 	}
-	if label, ok := m.modes.paths[p.Path]; ok {
+	if label, ok := m.profiles.modes.paths[p.Path]; ok {
 		return label, source
 	}
 	if p.ID != "" && p.ID == m.config.Selected {
-		return modeLabel(m.info), source
+		return modeLabel(m.connection.info), source
 	}
 	return "—", source
 }

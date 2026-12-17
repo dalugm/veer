@@ -139,7 +139,7 @@ func TestUpdaterRequiresCheckAndExplicitConfirmation(t *testing.T) {
 		t.Fatal("blocking install inside Update")
 	}
 	runCommands(m, cmd)
-	if f.installs != 1 || m.installedVersion() != "v1.1.0" || m.busy {
+	if f.installs != 1 || m.installedVersion() != "v1.1.0" || m.op.busy {
 		t.Fatalf("install result: %+v", m.updates)
 	}
 	if !strings.Contains(ansi.Strip(m.View().Content), "Updated") {
@@ -198,12 +198,12 @@ func TestOfflineRestoreRequiresConfirmationAndPersistsBackup(t *testing.T) {
 func TestBackgroundUpdateCheckPreservesOperationAndIgnoresStaleChannel(t *testing.T) {
 	m, _ := updaterModel(t)
 	cmd := m.checkUpdate()
-	m.busy, m.notice = true, "Connecting"
+	m.op.busy, m.notice = true, "Connecting"
 	m.Update(cmd())
-	if !m.busy || m.notice != "Connecting" || len(m.updates.releases) == 0 {
+	if !m.op.busy || m.notice != "Connecting" || len(m.updates.releases) == 0 {
 		t.Fatal("background result interfered with operation")
 	}
-	m.busy = false
+	m.op.busy = false
 	old := m.checkUpdate()()
 	m.config.CoreUpdateChannel = "preview"
 	m.checkUpdate()
@@ -236,7 +236,7 @@ func TestEscapeCancelsCheckBeforeLeavingUpdater(t *testing.T) {
 func TestChannelPersistsWithoutChecking(t *testing.T) {
 	m, f := updaterModel(t)
 	press(m, 'u')
-	if cmd := m.updateKey("left"); cmd != nil || m.config.CoreUpdateChannel != "stable" || m.busy {
+	if cmd := m.updateKey("left"); cmd != nil || m.config.CoreUpdateChannel != "stable" || m.op.busy {
 		t.Fatal("selecting the default channel should do nothing")
 	}
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
@@ -260,7 +260,7 @@ func TestChannelPersistsWithoutChecking(t *testing.T) {
 	if cmd := m.updateKey(
 		"right",
 	); cmd != nil || m.config.CoreUpdateChannel != "preview" ||
-		m.busy {
+		m.op.busy {
 		t.Fatal("selecting Preview again should do nothing")
 	}
 	runCommands(m, m.updateKey("left"))
@@ -287,7 +287,7 @@ func TestChannelSavePreservesImmediateKeys(t *testing.T) {
 			}
 			runCommands(m, write)
 			disk, err := settings.Load(m.path)
-			if err != nil || m.busy || m.geoSeq != 0 || disk.CoreUpdateChannel != tc.channel ||
+			if err != nil || m.op.busy || m.geo.seq != 0 || disk.CoreUpdateChannel != tc.channel ||
 				m.config.CoreUpdateChannel != tc.channel || f.checks != tc.checks ||
 				(f.checks > 0 && string(f.channel) != tc.channel) || m.updates.open == strings.Contains(tc.keys, "q") {
 				t.Fatalf(
@@ -309,7 +309,7 @@ func TestFailedChannelSaveDiscardsQueuedCheck(t *testing.T) {
 	cmd := m.updateKey("right")
 	press(m, 'r')
 	runCommands(m, cmd)
-	if !m.bad || m.busy || m.config.CoreUpdateChannel != "stable" || f.checks != 0 ||
+	if !m.bad || m.op.busy || m.config.CoreUpdateChannel != "stable" || f.checks != 0 ||
 		m.updates.checkAfterSave {
 		t.Fatalf("failure not handled: %s", m.notice)
 	}
@@ -337,7 +337,7 @@ func TestUpdaterKeepsActiveSessionAndRecoversFromFailure(t *testing.T) {
 	f.err = errors.New("checksum mismatch")
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	runCommands(m, cmd)
-	if !m.bad || m.busy || m.installedVersion() != "v1.0.0" || len(m.updates.releases) == 0 {
+	if !m.bad || m.op.busy || m.installedVersion() != "v1.0.0" || len(m.updates.releases) == 0 {
 		t.Fatal("failed update lost retry state")
 	}
 	f.err = nil

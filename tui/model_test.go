@@ -28,7 +28,7 @@ func newTestModel(t *testing.T) *Model {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.geoDir = settings.GeoDirectory(m.path)
+	m.geo.dir = settings.GeoDirectory(m.path)
 	return m
 }
 
@@ -89,7 +89,7 @@ func TestEditProfileUpdatesNameAndConfigPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.config.Profiles = []settings.Profile{{ID: "one", Name: "Old", Engine: "xray", Path: path}}
-	m.cursor, m.page = 0, Profiles
+	m.profiles.cursor, m.page = 0, Profiles
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
 	if cmd != nil || m.form == nil || m.form.kind != "edit" {
 		t.Fatal("e did not open profile editor")
@@ -146,7 +146,7 @@ func TestOverviewShowsCoreWithoutRepeatingState(t *testing.T) {
 	for _, size := range [][2]int{{60, 18}, {80, 24}, {120, 36}} {
 		m := newTestModel(t)
 		m.version = "Xray 26.3.27 (Xray, Penetrates Everything.) Custom"
-		m.snapshot = session.Snapshot{
+		m.connection.snapshot = session.Snapshot{
 			State: session.Running,
 			Ready: true,
 			PID:   42,
@@ -169,9 +169,9 @@ func TestOverviewShowsCoreWithoutRepeatingState(t *testing.T) {
 
 func TestBackgroundVersionDoesNotInterruptSessionWork(t *testing.T) {
 	m := newTestModel(t)
-	m.busy, m.notice = true, "Connecting"
+	m.op.busy, m.notice = true, "Connecting"
 	m.Update(engineVersionMsg{binary: m.config.EnginePath, version: "Xray 26.3.27"})
-	if m.version != "Xray 26.3.27" || m.installedVersion() != "v26.3.27" || !m.busy ||
+	if m.version != "Xray 26.3.27" || m.installedVersion() != "v26.3.27" || !m.op.busy ||
 		m.notice != "Connecting" {
 		t.Fatal("version probe changed operation state")
 	}
@@ -198,11 +198,11 @@ func TestChangingCoreRefreshesVersion(t *testing.T) {
 
 func TestConnectionStatusRequiresReadiness(t *testing.T) {
 	m := newTestModel(t)
-	m.snapshot.State = session.Running
+	m.connection.snapshot.State = session.Running
 	if strings.Contains(m.connectionStatus(), "Connected") {
 		t.Fatal("unverified process advertised as connected")
 	}
-	m.snapshot.Ready = true
+	m.connection.snapshot.Ready = true
 	m.page = Logs
 	if !strings.Contains(strings.Split(ansi.Strip(m.View().Content), "\n")[0], "Connected") {
 		t.Fatal("status missing on other pages")

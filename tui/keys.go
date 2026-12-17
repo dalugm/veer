@@ -73,12 +73,12 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 		m.pendingG = false
 		return m.updateKey(msg.String())
 	}
-	if m.busy {
+	if m.op.busy {
 		m.pendingG = false
-		if keyCancel.matches(msg.String()) && m.cancelWork != nil {
+		if keyCancel.matches(msg.String()) && m.op.cancel != nil {
 			// The selection may already be on disk with its result still queued.
-			m.pendingConnect = ""
-			m.cancelWork()
+			m.op.afterSelection = ""
+			m.op.cancel()
 			m.notice = "Cancelling…"
 		}
 		return nil
@@ -108,7 +108,7 @@ func (m *Model) pageKey(key string) tea.Cmd {
 	case keyCancel.matches(key):
 		switch m.page {
 		case Profiles:
-			m.profileFilter, m.profileSource = "", sourceFilter{}
+			m.profiles.filter, m.profiles.source = "", sourceFilter{}
 			m.ensureProfileCursor()
 		case Logs:
 			m.logs.filter, m.logs.offset = "", 0

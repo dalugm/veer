@@ -51,27 +51,27 @@ func TestVimPagesAndProfileNavigation(t *testing.T) {
 	press(m, 'j')
 	press(m, 'j')
 	press(m, 'k')
-	if m.cursor != 1 {
+	if m.profiles.cursor != 1 {
 		t.Fatal("j/k did not move cursor")
 	}
 	press(m, 'G')
-	if m.cursor != 29 {
+	if m.profiles.cursor != 29 {
 		t.Fatal("G did not select last row")
 	}
 	press(m, 'g')
-	if m.cursor != 29 {
+	if m.profiles.cursor != 29 {
 		t.Fatal("single g jumped")
 	}
 	press(m, 'g')
-	if m.cursor != 0 {
+	if m.profiles.cursor != 0 {
 		t.Fatal("gg did not select first row")
 	}
 	m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
-	if m.cursor != 7 {
-		t.Fatalf("half page moved to %d", m.cursor)
+	if m.profiles.cursor != 7 {
+		t.Fatalf("half page moved to %d", m.profiles.cursor)
 	}
 	m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
-	if m.cursor != 0 {
+	if m.profiles.cursor != 0 {
 		t.Fatal("ctrl+u did not return to top")
 	}
 }
@@ -82,14 +82,14 @@ func TestNumberTabsKeepBackgroundOperationsRunning(t *testing.T) {
 			m := newTestModel(t)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			m.cancelWork, m.updates.cancel = cancel, cancel
+			m.op.cancel, m.updates.cancel = cancel, cancel
 			for page := Overview; page <= Settings; page++ {
-				m.busy = state == "busy" || state == "installing"
+				m.op.busy = state == "busy" || state == "installing"
 				m.updates.open = state == "updater" || state == "installing"
-				busy := m.busy
+				busy := m.op.busy
 				key := '1' + rune(page)
 				_, cmd := m.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
-				if m.page != page || m.updates.open || m.busy != busy || ctx.Err() != nil {
+				if m.page != page || m.updates.open || m.op.busy != busy || ctx.Err() != nil {
 					t.Fatalf("%c failed to switch tabs without cancelling the operation", key)
 				}
 				if page == Tools && cmd == nil {
@@ -104,7 +104,7 @@ func TestNumberTabsKeepBackgroundOperationsRunning(t *testing.T) {
 func TestVimLogNavigation(t *testing.T) {
 	m := newTestModel(t)
 	m.page = Logs
-	m.snapshot.Logs = make([]string, 100)
+	m.connection.snapshot.Logs = make([]string, 100)
 	press(m, 'g')
 	press(m, 'g')
 	if m.logs.offset != 81 {
@@ -122,7 +122,7 @@ func TestVimLogNavigation(t *testing.T) {
 	if m.logs.offset != 0 {
 		t.Fatal("G did not follow latest logs")
 	}
-	m.snapshot.Logs = nil
+	m.connection.snapshot.Logs = nil
 	press(m, 'g')
 	press(m, 'g')
 	press(m, 'k')
@@ -231,16 +231,16 @@ func TestVimPrefixCancelsAndFormsKeepText(t *testing.T) {
 	m := newTestModel(t)
 	m.page = Profiles
 	m.config.Profiles = make([]settings.Profile, 10)
-	m.cursor = 5
+	m.profiles.cursor = 5
 	press(m, 'g')
 	press(m, 'j')
 	press(m, 'g')
-	if m.cursor != 6 {
+	if m.profiles.cursor != 6 {
 		t.Fatal("interrupted gg still jumped")
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	press(m, 'g')
-	if m.cursor != 6 {
+	if m.profiles.cursor != 6 {
 		t.Fatal("escape did not cancel gg")
 	}
 	m.openImport()
@@ -250,7 +250,7 @@ func TestVimPrefixCancelsAndFormsKeepText(t *testing.T) {
 	if got := m.form.inputs[0].Value(); got != "hjklggG12345" {
 		t.Fatalf("navigation stole form text %q", got)
 	}
-	if m.page != Profiles || m.cursor != 6 {
+	if m.page != Profiles || m.profiles.cursor != 6 {
 		t.Fatal("form input changed navigation")
 	}
 }

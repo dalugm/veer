@@ -16,7 +16,7 @@ func TestPagesRemainSeparateAtEverySize(t *testing.T) {
 		{ID: "one", Name: "Home", Path: "/profiles/home.json", Engine: "xray"},
 	}
 	m.config.Selected = "one"
-	m.snapshot.Logs = []string{"log-only-marker"}
+	m.connection.snapshot.Logs = []string{"log-only-marker"}
 	for _, size := range [][2]int{{160, 48}, {120, 36}, {80, 24}, {60, 18}} {
 		m.page = Overview
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
@@ -112,11 +112,11 @@ func TestNarrowFooterOnlyShowsHelp(t *testing.T) {
 		t.Fatalf("update footer leaked on narrow screen:\n%s", view)
 	}
 	m.updates.open = false
-	m.busy = true
+	m.op.busy = true
 	if view := ansi.Strip(m.View().Content); !strings.HasSuffix(strings.TrimSpace(view), "? help") {
 		t.Fatalf("busy footer leaked on narrow screen:\n%s", view)
 	}
-	m.busy = false
+	m.op.busy = false
 	for _, size := range [][2]int{{82, 24}, {100, 32}} {
 		m.page = Profiles
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
@@ -178,7 +178,7 @@ func TestProfileSearchUsesOriginalIndices(t *testing.T) {
 	for _, r := range "we" {
 		press(m, r)
 	}
-	if m.cursor != 2 || len(m.visibleProfiles()) != 1 {
+	if m.profiles.cursor != 2 || len(m.visibleProfiles()) != 1 {
 		t.Fatal("search did not find original profile")
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -196,7 +196,7 @@ func TestProfileSearchUsesOriginalIndices(t *testing.T) {
 		press(m, r)
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.cursor != -1 {
+	if m.profiles.cursor != -1 {
 		t.Fatal("empty results have an actionable cursor")
 	}
 	for _, r := range "edy" {
@@ -215,7 +215,7 @@ func TestProfileSearchUsesOriginalIndices(t *testing.T) {
 		t.Fatal("search swallowed normal text as a command")
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if m.profileFilter != "" {
+	if m.profiles.filter != "" {
 		t.Fatal("cancel did not restore filter")
 	}
 }
@@ -231,7 +231,7 @@ func TestStructuredLogsWrapAndSanitize(t *testing.T) {
 		t.Fatal("lost raw output")
 	}
 	m := newTestModel(t)
-	m.snapshot.Logs = []string{
+	m.connection.snapshot.Logs = []string{
 		"2026/09/08 12:34:56 [Error] proxy: " + strings.Repeat("中文消息", 20) + "\x1b[2J",
 	}
 	rows := m.logLines(56)
@@ -291,15 +291,15 @@ func TestOverviewListenerAfterConfigRefresh(t *testing.T) {
 	m.config.Profiles = []settings.Profile{{ID: "node", Name: "Node", Engine: "xray"}}
 	m.config.Selected = "node"
 	m.page = Overview
-	m.info.Endpoints = []string{"127.0.0.1:10809"}
-	m.snapshot.Endpoints = []string{"127.0.0.1:10808"}
+	m.connection.info.Endpoints = []string{"127.0.0.1:10809"}
+	m.connection.snapshot.Endpoints = []string{"127.0.0.1:10808"}
 	for _, tc := range []struct {
 		state          session.State
 		want, unwanted string
 	}{
 		{session.Running, "10808", "10809"}, {session.Stopped, "10809", "10808"},
 	} {
-		m.snapshot.State = tc.state
+		m.connection.snapshot.State = tc.state
 		for _, view := range []string{m.overviewView(100, 20), strings.Join(m.detailLines(100), "\n")} {
 			if !strings.Contains(view, tc.want) || strings.Contains(view, tc.unwanted) {
 				t.Fatalf("%s listener mismatch: %s", tc.state, view)
@@ -310,7 +310,7 @@ func TestOverviewListenerAfterConfigRefresh(t *testing.T) {
 
 func TestClickRenderedTabs(t *testing.T) {
 	m := newTestModel(t)
-	m.busy = true
+	m.op.busy = true
 	row := strings.Split(ansi.Strip(m.View().Content), "\n")[2]
 	if m.View().MouseMode != tea.MouseModeCellMotion {
 		t.Fatal("mouse disabled")
@@ -318,7 +318,7 @@ func TestClickRenderedTabs(t *testing.T) {
 	for i, name := range pageNames {
 		x := strings.Index(row, name)
 		_, cmd := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: 2})
-		if x < 0 || m.page != Page(i) || !m.busy || (cmd != nil) != (Page(i) == Tools) {
+		if x < 0 || m.page != Page(i) || !m.op.busy || (cmd != nil) != (Page(i) == Tools) {
 			t.Fatalf("click %s", name)
 		}
 	}

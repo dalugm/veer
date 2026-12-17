@@ -47,7 +47,7 @@ func (h *trafficHistory) add(upload, download uint64, at time.Time) {
 
 func (m *Model) observeTraffic(now time.Time) {
 	m.now = now
-	s := m.snapshot
+	s := m.connection.snapshot
 	if !m.traffic.since.Equal(s.Since) || m.traffic.pid != s.PID {
 		m.traffic = trafficHistory{since: s.Since, pid: s.PID}
 	}
@@ -57,10 +57,10 @@ func (m *Model) observeTraffic(now time.Time) {
 }
 
 func (m *Model) trafficStatus() string {
-	if m.snapshot.State != session.Running {
+	if m.connection.snapshot.State != session.Running {
 		return "Offline"
 	}
-	if m.snapshot.TrafficError != "" {
+	if m.connection.snapshot.TrafficError != "" {
 		return "Unavailable"
 	}
 	if m.traffic.at.IsZero() {
@@ -147,7 +147,7 @@ func (m *Model) trafficView(w, h int) string {
 		lines = append(lines, "")
 	}
 	graphHeight := h - len(lines)
-	if state == "Offline" && len(visible) == 0 && graphHeight >= 2 && !m.busy {
+	if state == "Offline" && len(visible) == 0 && graphHeight >= 2 && !m.op.busy {
 		prompt := actionHint("c", "Connect") + "     " + actionHint("2", "Profiles")
 		if _, ok := m.config.Active(); !ok {
 			prompt = actionHint("a", "Add config") + "     " + actionHint("2", "Open Profiles")

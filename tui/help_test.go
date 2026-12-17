@@ -13,11 +13,11 @@ func TestUpdaterHelpPreservesSelectionAndOperation(t *testing.T) {
 	for _, busy := range []bool{false, true} {
 		m, f := updaterModel(t)
 		m.width, m.height = 70, 24
-		m.updates.open, m.busy = true, busy
+		m.updates.open, m.op.busy = true, busy
 		m.updates.releases = []update.Release{{Version: "v1.2.0"}, {Version: "v1.1.0"}}
 		m.updates.cursor = 1
 		cancelled := false
-		m.cancelWork = func() { cancelled = true }
+		m.op.cancel = func() { cancelled = true }
 		if view := ansi.Strip(m.View().Content); !strings.Contains(view, "? help") {
 			t.Fatal("narrow updater has no help hint")
 		}
@@ -32,7 +32,7 @@ func TestUpdaterHelpPreservesSelectionAndOperation(t *testing.T) {
 			}
 		}
 		m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-		if m.showHelp || !m.updates.open || m.updates.cursor != 1 || m.busy != busy || cancelled ||
+		if m.showHelp || !m.updates.open || m.updates.cursor != 1 || m.op.busy != busy || cancelled ||
 			f.checks != 0 ||
 			f.installs != 0 {
 			t.Fatal("closing help changed the updater or running operation")

@@ -7,7 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/dalugm/veer/engine"
 	update "github.com/dalugm/veer/engine/coreupdate"
-	"github.com/dalugm/veer/geofile"
 	"github.com/dalugm/veer/privilege"
 	"github.com/dalugm/veer/profile"
 	"github.com/dalugm/veer/session"
@@ -43,33 +42,26 @@ type Model struct {
 	readPaths          func(context.Context, string, bool) ([]string, error)
 	subscriptions      profile.Client
 
-	snapshot         session.Snapshot
-	activeConnection *connectionDetails
-	pendingConnect   string
-	info             engine.Info
-	traffic          trafficHistory
-	now              time.Time
+	connection connectionState
+	profiles   profileState
+	geo        geoState
+	op         operationState
+	traffic    trafficHistory
+	now        time.Time
 
 	version         string
 	coreVersionSeq  uint64
 	versionChannels map[string]update.Channel
 	updates         appUpdate
 
-	geoDir   string
-	geoSeq   uint64
-	geoFiles []geofile.FileInfo
-
-	page                  Page
-	width, height, cursor int
-	pendingG              bool
-	showHelp              bool
-	showDetails           bool
-	detailOffset          int
-	profileFilter         string
-	profileSource         sourceFilter
-	modes                 profileModes
-	search                *listSearch
-	logs                  logState
+	page          Page
+	width, height int
+	pendingG      bool
+	showHelp      bool
+	showDetails   bool
+	detailOffset  int
+	search        *listSearch
+	logs          logState
 
 	form         *form
 	qr           *qrModal
@@ -78,12 +70,17 @@ type Model struct {
 	pathReading  bool
 	pathCancel   context.CancelFunc
 
-	notice              string
-	bad, busy, quitting bool
-	busyLabel           string
-	downloads           *downloadState
-	cancelWork          context.CancelFunc
-	phase               int
+	notice        string
+	bad, quitting bool
+	phase         int
+}
+
+type operationState struct {
+	afterSelection string
+	busy           bool
+	label          string
+	downloads      *downloadState
+	cancel         context.CancelFunc
 }
 
 type tickMsg time.Time
@@ -95,7 +92,9 @@ func New(ctx context.Context, path string, backend privilege.Backend) (*Model, e
 		return nil, err
 	}
 	m := &Model{
-		geoDir:             engine.GeoDirectory(c.EnginePath, settings.GeoDirectory(path)),
+		geo: geoState{
+			dir: engine.GeoDirectory(c.EnginePath, settings.GeoDirectory(path)),
+		},
 		updates:            appUpdate{client: update.New()},
 		readVersion:        engine.Version,
 		ctx:                ctx,
@@ -108,8 +107,7 @@ func New(ctx context.Context, path string, backend privilege.Backend) (*Model, e
 		backend:            backend,
 		width:              100,
 		height:             32,
-		snapshot:           backend.Snapshot(),
-		info:               inspectSelected(c),
+		connection:         connectionState{snapshot: backend.Snapshot(), info: inspectSelected(c)},
 		version:            "Checking…",
 	}
 	return m, nil
@@ -131,10 +129,7 @@ func (m *Model) running() bool {
 
 func (m *Model) begin(label string) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.busy = true
-	m.busyLabel = label
-	m.downloads = nil
-	m.cancelWork = cancel
+	m.op = operationState{busy: true, label: label, cancel: cancel}
 	m.bad = false
 	m.notice = label
 	return ctx, cancel
@@ -143,11 +138,17 @@ func (m *Model) begin(label string) (context.Context, context.CancelFunc) {
 // Release the foreground controls. A successful Start passes its context
 // to the running session, which must outlive the start command.
 func (m *Model) finishWork() {
-	m.pendingConnect = ""
-	m.busy = false
-	m.busyLabel = ""
-	m.cancelWork = nil
-	m.downloads = nil
+	m.op = operationState{}
+}
+
+func (m *Model) cancelOperation() {
+	if m.op.cancel == nil {
+		return
+	}
+	// The selection may already be on disk while its completion message is queued.
+	m.op.afterSelection = ""
+	m.op.cancel()
+	m.notice = "Cancelling…"
 }
 
 func (m *Model) resize(width, height int) {

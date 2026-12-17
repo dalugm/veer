@@ -37,8 +37,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case geoUpdatedMsg:
 		return m, m.geoUpdated(msg)
 	case geoInfoMsg:
-		if msg.seq == m.geoSeq {
-			m.geoFiles = msg.files
+		if msg.seq == m.geo.seq {
+			m.geo.files = msg.files
 		}
 	case pathQueryMsg:
 		return m, m.readPath(msg)
@@ -56,9 +56,9 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.observeTraffic(time.Time(msg))
 		return m, tea.Batch(tick(), m.refreshArchiveSearch())
 	case profileModesMsg:
-		if msg.seq == m.modes.seq {
-			m.modes.paths = msg.paths
-			m.modes.cancel = nil
+		if msg.seq == m.profiles.modes.seq {
+			m.profiles.modes.paths = msg.paths
+			m.profiles.modes.cancel = nil
 			m.ensureProfileCursor()
 		}
 	case configSavedMsg:

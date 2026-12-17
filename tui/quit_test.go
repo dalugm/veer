@@ -99,7 +99,7 @@ func TestFailedQuitReconcilesChannelSave(t *testing.T) {
 				t.Fatal("quit never attempted cleanup")
 			}
 			m.Update(quit())
-			if b.stops != 1 || m.quitting || m.busy || !m.bad {
+			if b.stops != 1 || m.quitting || m.op.busy || !m.bad {
 				t.Fatal("failed quit did not return to cleanup retry")
 			}
 			if m.updates.pendingChannel != "" || m.updates.checkAfterSave || m.updates.checking() ||

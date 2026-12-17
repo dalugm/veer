@@ -53,7 +53,7 @@ func (m *Model) confirmView(w, h int) string {
 		title = "Remove this profile?"
 		body = "Only its entry in Veer is removed. Your config file is retained."
 		if m.hasFocusedProfile() {
-			if source, ok := m.config.Subscription(m.config.Profiles[m.cursor].SubscriptionID); ok {
+			if source, ok := m.config.Subscription(m.config.Profiles[m.profiles.cursor].SubscriptionID); ok {
 				title = "Remove this subscription?"
 				body = safe(
 					source.Name,

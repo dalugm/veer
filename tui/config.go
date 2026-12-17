@@ -59,7 +59,7 @@ func (m *Model) saveConfig(label, notice string, edit func(*settings.Config) err
 }
 
 func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
-	connect := m.pendingConnect != "" && m.pendingConnect == msg.config.Selected
+	connect := m.op.afterSelection != "" && m.op.afterSelection == msg.config.Selected
 	m.finishWork()
 	m.bad = msg.err != nil
 	if msg.err != nil {
@@ -70,15 +70,15 @@ func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
 	if changedCore || m.config.CoreUpdateChannel != msg.config.CoreUpdateChannel {
 		m.updates.reset()
 	}
-	m.config, m.info, m.notice = msg.config, msg.info, msg.notice
+	m.config, m.connection.info, m.notice = msg.config, msg.info, msg.notice
 	if msg.closeForm {
 		m.form = nil
 	}
 	if len(m.config.Subscriptions) == 0 {
-		m.profileSource = sourceFilter{}
-	} else if m.profileSource.id != "" {
-		if _, ok := m.config.Subscription(m.profileSource.id); !ok {
-			m.profileSource = sourceFilter{}
+		m.profiles.source = sourceFilter{}
+	} else if m.profiles.source.id != "" {
+		if _, ok := m.config.Subscription(m.profiles.source.id); !ok {
+			m.profiles.source = sourceFilter{}
 		}
 	}
 	m.restoreProfileCursor(msg.focusID)
@@ -91,8 +91,8 @@ func (m *Model) configSaved(msg configSavedMsg) tea.Cmd {
 		m.version = "Checking…"
 		refresh = m.probeVersion(false)
 	}
-	if msg.geoDir != "" && m.geoDir != msg.geoDir {
-		m.geoDir = msg.geoDir
+	if msg.geoDir != "" && m.geo.dir != msg.geoDir {
+		m.geo.dir = msg.geoDir
 		reloadGeo = m.loadGeoInfo()
 	}
 	var modes tea.Cmd

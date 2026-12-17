@@ -24,7 +24,7 @@ func (m *Model) startSearch() tea.Cmd {
 	input := textinput.New()
 	input.Prompt = "/ "
 	input.Placeholder = "Search name, source, mode or path"
-	previous := m.profileFilter
+	previous := m.profiles.filter
 	if m.page == Logs {
 		input.Placeholder = "Search current session logs"
 		previous = m.logs.filter
@@ -36,7 +36,7 @@ func (m *Model) startSearch() tea.Cmd {
 		input:    input,
 		page:     m.page,
 		previous: previous,
-		cursor:   m.cursor,
+		cursor:   m.profiles.cursor,
 		offset:   m.logs.offset,
 		skip:     m.logs.archive.result.Skip,
 		before:   m.logs.archive.result.Before,
@@ -59,13 +59,13 @@ func (m *Model) updateSearch(msg tea.Msg) tea.Cmd {
 			options := session.LogSearchOptions{Skip: m.search.skip, Before: m.search.before}
 			count := m.search.count
 			if options.Before == 0 {
-				count = m.snapshot.LogCount
+				count = m.connection.snapshot.LogCount
 			}
 			changed := m.search.edited
 			if m.search.page == Logs {
 				m.logs.filter, m.logs.offset = m.search.previous, m.search.offset
 			} else {
-				m.profileFilter, m.cursor = m.search.previous, m.search.cursor
+				m.profiles.filter, m.profiles.cursor = m.search.previous, m.search.cursor
 				m.ensureProfileCursor()
 			}
 			m.search = nil
@@ -89,7 +89,7 @@ func (m *Model) updateSearch(msg tea.Msg) tea.Cmd {
 			return tea.Batch(cmd, m.searchArchive(0))
 		}
 	} else {
-		m.profileFilter = m.search.input.Value()
+		m.profiles.filter = m.search.input.Value()
 		m.ensureProfileCursor()
 	}
 	return cmd

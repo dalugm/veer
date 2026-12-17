@@ -99,7 +99,7 @@ func TestVersionProbeDoesNotRestoreStaleReleases(t *testing.T) {
 	m.readVersion = func(context.Context, string) (string, error) { return "Xray 2.0.0", nil }
 	runCommands(m, m.probeVersion(true))
 	m.Update(old)
-	if m.installedVersion() != "v2.0.0" || m.updates.selected() != nil || m.busy || f.checks != 1 {
+	if m.installedVersion() != "v2.0.0" || m.updates.selected() != nil || m.op.busy || f.checks != 1 {
 		t.Fatalf("stale probe restored an old release or changed status: %s", m.notice)
 	}
 }

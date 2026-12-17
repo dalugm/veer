@@ -58,7 +58,7 @@ func TestSubscriptionImportAndRefreshExposeURLOnlyWhileEditing(t *testing.T) {
 	m.backend = b
 	host.Store("new.example")
 	_, cmd = m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
-	if cmd == nil || requests.Load() != 1 || m.downloads == nil {
+	if cmd == nil || requests.Load() != 1 || m.op.downloads == nil {
 		t.Fatal("refresh was not asynchronous with progress")
 	}
 	runCommands(m, cmd)

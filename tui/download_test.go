@@ -65,7 +65,7 @@ func TestXrayDownloadProgressAndCancellation(t *testing.T) {
 					},
 				}
 				cmd := m.installUpdate()
-				cancel := m.cancelWork
+				cancel := m.op.cancel
 				t.Cleanup(cancel)
 				result := make(chan tea.Msg, 1)
 				go func() { result <- cmd() }()
@@ -102,7 +102,8 @@ func TestXrayDownloadProgressAndCancellation(t *testing.T) {
 				case <-time.After(3 * time.Second):
 					t.Fatal("download did not finish")
 				}
-				if m.busy || m.downloads != nil || strings.Contains(footerContent(m), "Xray [") ||
+				if m.op.busy || m.op.downloads != nil ||
+					strings.Contains(footerContent(m), "Xray [") ||
 					m.bad != cancelDownload {
 					t.Fatalf("progress not cleared after result: %s", footerContent(m))
 				}
@@ -156,7 +157,7 @@ func TestGeoFormShowsProgressBeforeIOAndClearsOnCancellation(t *testing.T) {
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m.Update(cmd())
-	if m.busy || m.downloads != nil || !m.bad || m.form == nil {
+	if m.op.busy || m.op.downloads != nil || !m.bad || m.form == nil {
 		t.Fatal("cancelled Geo operation retained progress or closed its form")
 	}
 }

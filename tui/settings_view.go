@@ -6,7 +6,7 @@ import (
 )
 
 func (m *Model) dnsDescription() string {
-	if runtime.GOOS == "linux" && m.info.TUN && m.info.TUNSystemDNS {
+	if runtime.GOOS == "linux" && m.connection.info.TUN && m.connection.info.TUNSystemDNS {
 		return "Core-managed · TUN gateway"
 	}
 	switch m.config.DNSMode {
@@ -62,11 +62,11 @@ func (m *Model) settingsView(w, h int) string {
 	lines = append(lines,
 		fieldRow("Executable", profilePath(m.config.EnginePath, width-fieldWidth)),
 		fieldRow("Installed", strong.Render(m.versionLabel(m.version))),
-		fieldRow("Geo assets", profilePath(m.geoDir, width-fieldWidth)),
+		fieldRow("Geo assets", profilePath(m.geo.dir, width-fieldWidth)),
 	)
 	if h >= 13 {
 		heading := strong.Render("NETWORK")
-		if m.activeConnection != nil {
+		if m.connection.active != nil {
 			heading = spread(heading, faint.Render("Applies on next connection"), width)
 		}
 		lines = append(lines, panelRule(width), heading)

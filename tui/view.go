@@ -81,7 +81,7 @@ func (m *Model) View() tea.View {
 		noticeStyle = lipgloss.NewStyle().Foreground(rose)
 	}
 	notice := " " + noticeStyle.Render(clip(safe(m.notice), w-2))
-	if m.busy && m.downloads != nil {
+	if m.op.busy && m.op.downloads != nil {
 		notice = " " + m.downloadView(w-2)
 	}
 	if m.search != nil {

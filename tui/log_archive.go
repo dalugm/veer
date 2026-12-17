@@ -47,15 +47,15 @@ func (a *archiveSearch) pause() {
 }
 
 func (m *Model) searchArchive(skip int) tea.Cmd {
-	return m.searchArchivePage(session.LogSearchOptions{Skip: skip}, m.snapshot.LogCount)
+	return m.searchArchivePage(session.LogSearchOptions{Skip: skip}, m.connection.snapshot.LogCount)
 }
 
 func (m *Model) searchArchivePage(options session.LogSearchOptions, count uint64) tea.Cmd {
-	if strings.TrimSpace(m.logs.filter) == "" || m.snapshot.LogArchive == "" {
+	if strings.TrimSpace(m.logs.filter) == "" || m.connection.snapshot.LogArchive == "" {
 		m.logs.archive.clear()
 		return nil
 	}
-	scan := m.logs.archive.scan(m.ctx, m.snapshot.LogArchive, m.logs.filter, options, count)
+	scan := m.logs.archive.scan(m.ctx, m.connection.snapshot.LogArchive, m.logs.filter, options, count)
 	return m.workers.track(scan)
 }
 
@@ -85,7 +85,7 @@ func (a *archiveSearch) scan(
 }
 
 func (m *Model) refreshArchiveSearch() tea.Cmd {
-	if m.page != Logs || m.logs.filter == "" || m.snapshot.LogArchive == "" ||
+	if m.page != Logs || m.logs.filter == "" || m.connection.snapshot.LogArchive == "" ||
 		m.logs.archive.loading() {
 		return nil
 	}
@@ -94,8 +94,8 @@ func (m *Model) refreshArchiveSearch() tea.Cmd {
 	if m.archivedLogs() && (m.logs.offset > 0 || m.logs.archive.result.Skip > 0) {
 		return nil
 	}
-	if m.logs.archive.path == m.snapshot.LogArchive && m.logs.archive.query == m.logs.filter &&
-		m.logs.archive.count == m.snapshot.LogCount {
+	if m.logs.archive.path == m.connection.snapshot.LogArchive && m.logs.archive.query == m.logs.filter &&
+		m.logs.archive.count == m.connection.snapshot.LogCount {
 		return nil
 	}
 	return m.searchArchive(0)
@@ -120,7 +120,7 @@ func (m *Model) archiveSearchResult(msg archiveSearchMsg) {
 }
 
 func (m *Model) archivedLogs() bool {
-	return m.logs.archive.matches(m.snapshot.LogArchive, m.logs.filter)
+	return m.logs.archive.matches(m.connection.snapshot.LogArchive, m.logs.filter)
 }
 
 func (m *Model) navigateArchivedLogs(key string) (bool, tea.Cmd) {

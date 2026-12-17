@@ -28,15 +28,15 @@ func (m *Model) selectedDetails() connectionDetails {
 	return connectionDetails{
 		profile: p,
 		source:  source,
-		info:    m.info,
+		info:    m.connection.info,
 		binary:  m.config.EnginePath,
 		dns:     m.dnsDescription(),
 	}
 }
 
 func (m *Model) overviewDetails() connectionDetails {
-	if m.snapshot.State == session.Running && m.activeConnection != nil {
-		return *m.activeConnection
+	if m.connection.snapshot.State == session.Running && m.connection.active != nil {
+		return *m.connection.active
 	}
 	return m.selectedDetails()
 }
@@ -56,18 +56,18 @@ func (m *Model) overviewView(w, h int) string {
 	)
 	mode, endpoint := "No profile selected", ""
 	if selected {
-		mode = details.mode(m.snapshot.State)
+		mode = details.mode(m.connection.snapshot.State)
 		endpoint = "No listener configured"
 		if endpoints := m.overviewEndpoints(); len(endpoints) > 0 {
 			label := "Configured listeners  "
-			if m.snapshot.State == session.Running {
+			if m.connection.snapshot.State == session.Running {
 				label = "LISTEN  "
 			}
 			endpoint = label + safe(strings.Join(endpoints, " · "))
 		}
 	}
-	if m.snapshot.Error != "" {
-		endpoint = safe(m.snapshot.Error)
+	if m.connection.snapshot.Error != "" {
+		endpoint = safe(m.connection.snapshot.Error)
 	}
 	summary := faint.Render(clip(mode, w)) + "\n" + faint.Render(clip(endpoint, w))
 	gap := ""
@@ -80,10 +80,10 @@ func (m *Model) overviewView(w, h int) string {
 }
 
 func (m *Model) overviewEndpoints() []string {
-	if m.snapshot.State == session.Running {
-		return m.snapshot.Endpoints
+	if m.connection.snapshot.State == session.Running {
+		return m.connection.snapshot.Endpoints
 	}
-	return m.info.Endpoints
+	return m.connection.info.Endpoints
 }
 
 func (d connectionDetails) mode(state session.State) string {
@@ -105,7 +105,7 @@ func (m *Model) detailLines(w int) []string {
 		details.binary = m.config.EnginePath
 		ok = m.hasFocusedProfile()
 		if ok {
-			p = m.config.Profiles[m.cursor]
+			p = m.config.Profiles[m.profiles.cursor]
 			details.source, _ = m.config.Subscription(p.SubscriptionID)
 		}
 	}
@@ -114,18 +114,18 @@ func (m *Model) detailLines(w int) []string {
 	}
 	if m.page == Overview {
 		lines = append(lines, "CORE     "+m.coreLabel())
-		if m.snapshot.PID > 0 {
+		if m.connection.snapshot.PID > 0 {
 			lines = append(
 				lines,
 				fmt.Sprintf(
 					"PROCESS  PID %d · %s",
-					m.snapshot.PID,
-					time.Since(m.snapshot.Since).Truncate(time.Second),
+					m.connection.snapshot.PID,
+					time.Since(m.connection.snapshot.Since).Truncate(time.Second),
 				),
 			)
 		}
 		if ok {
-			lines = append(lines, "MODE     "+details.mode(m.snapshot.State))
+			lines = append(lines, "MODE     "+details.mode(m.connection.snapshot.State))
 		}
 		if ok && details.info.TUN {
 			routes := "Manual"
@@ -142,7 +142,7 @@ func (m *Model) detailLines(w int) []string {
 		if ok {
 			for _, endpoint := range m.overviewEndpoints() {
 				label := "LISTEN   "
-				if m.snapshot.State != session.Running {
+				if m.connection.snapshot.State != session.Running {
 					label = "CONFIGURED LISTEN   "
 				}
 				lines = append(lines, label+safe(endpoint))
@@ -209,11 +209,11 @@ func (m *Model) connectionStatus() string {
 	if m.auth != nil {
 		return accent.Render("◌ Authorizing")
 	}
-	switch m.snapshot.State {
+	switch m.connection.snapshot.State {
 	case session.Validating, session.Starting:
 		return accent.Render("◌ Connecting")
 	case session.Running:
-		if m.snapshot.Ready {
+		if m.connection.snapshot.Ready {
 			return accent.Render("● Connected")
 		}
 		return faint.Render("○ Core running")

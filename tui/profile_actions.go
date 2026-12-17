@@ -15,7 +15,7 @@ func (m *Model) selectProfile() tea.Cmd {
 		m.notice = "Disconnect before selecting another profile."
 		return nil
 	}
-	id := m.config.Profiles[m.cursor].ID
+	id := m.config.Profiles[m.profiles.cursor].ID
 	return m.saveConfig("Saving selection…", "Profile selected.", func(c *settings.Config) error {
 		c.Selected = id
 		return nil
@@ -26,7 +26,7 @@ func (m *Model) removeProfile() tea.Cmd {
 	if !m.hasFocusedProfile() {
 		return nil
 	}
-	index := m.cursor
+	index := m.profiles.cursor
 	notice := "Profile removed. Original config file retained."
 	if m.config.Profiles[index].SubscriptionID != "" {
 		notice = "Subscription removed. Generated config files retained."
@@ -41,12 +41,12 @@ func (m *Model) connectFocused() tea.Cmd {
 	if !m.hasFocusedProfile() {
 		return nil
 	}
-	if m.config.Profiles[m.cursor].ID == m.config.Selected {
+	if m.config.Profiles[m.profiles.cursor].ID == m.config.Selected {
 		return m.connect()
 	}
 	save := m.selectProfile()
 	if save != nil {
-		m.pendingConnect = m.config.Profiles[m.cursor].ID
+		m.op.afterSelection = m.config.Profiles[m.profiles.cursor].ID
 	}
 	return save
 }

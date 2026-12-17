@@ -25,8 +25,8 @@ func (m *Model) updateDetails(h int) []string {
 	)
 	channel := choiceLabel("Stable", !preview) + "   " + choiceLabel("Preview", preview)
 	details := []string{fieldRow("Installed", version)}
-	if m.activeConnection != nil && h >= 12 {
-		details = append(details, fieldRow("Running", m.versionLabel(m.activeConnection.version)))
+	if m.connection.active != nil && h >= 12 {
+		details = append(details, fieldRow("Running", m.versionLabel(m.connection.active.version)))
 	}
 	details = append(details, fieldRow("Channel", channel))
 	if m.availableBackup() != "" {
@@ -113,8 +113,8 @@ func (m *Model) releasePrompt(width, rows int, preview bool) string {
 		status = "Updated to " + m.installedVersion() + ". Active."
 	}
 	switch {
-	case m.busy && m.downloads != nil:
-		return promptBlock(width, rows, accent.Render(safe(m.busyLabel)))
+	case m.op.busy && m.op.downloads != nil:
+		return promptBlock(width, rows, accent.Render(safe(m.op.label)))
 	case m.updates.checking():
 		return promptBlock(width, rows, accent.Render(status))
 	case status == "":

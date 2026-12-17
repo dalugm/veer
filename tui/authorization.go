@@ -41,7 +41,7 @@ func (m *Model) beginAuthorization(options engine.Options, restart bool) tea.Cmd
 			return m.startPrepared(options, true)
 		}
 		cmd := m.runStart(options)
-		m.busyLabel = "Waiting for Windows authorization"
+		m.op.label = "Waiting for Windows authorization"
 		m.notice = "Approve or cancel the Windows UAC dialog."
 		return cmd
 	}
@@ -89,10 +89,10 @@ func (m *Model) updateAuthorization(message tea.Msg) tea.Cmd {
 		switch key.String() {
 		case "esc":
 			m.auth.input.SetValue("")
-			if m.busy {
+			if m.op.busy {
 				m.auth.cancelled = true
-				if m.cancelWork != nil {
-					m.cancelWork()
+				if m.op.cancel != nil {
+					m.op.cancel()
 				}
 				m.notice = "Cancelling authorization…"
 			} else {
@@ -102,14 +102,14 @@ func (m *Model) updateAuthorization(message tea.Msg) tea.Cmd {
 			}
 			return nil
 		case "enter":
-			if !m.busy {
+			if !m.op.busy {
 				return m.submitAuthorization()
 			}
 		case "ctrl+t":
-			if !m.busy && !m.auth.windows {
+			if !m.op.busy && !m.auth.windows {
 				m.auth.input.SetValue("")
-				m.busy = true
-				m.busyLabel = "System authentication"
+				m.op.busy = true
+				m.op.label = "System authentication"
 				return tea.ExecProcess(
 					privilege.AuthenticateCommand(),
 					func(err error) tea.Msg { return authorizationMsg{err == nil, err} },
@@ -117,7 +117,7 @@ func (m *Model) updateAuthorization(message tea.Msg) tea.Cmd {
 			}
 		}
 	}
-	if m.busy {
+	if m.op.busy {
 		return nil
 	}
 	var cmd tea.Cmd
@@ -145,8 +145,8 @@ func (m *Model) authorizationView(w, h int) string {
 	body := "TUN needs administrator authorization.\n\n"
 	if m.auth.windows {
 		body += "Approve or cancel the Windows UAC dialog.\nVeer remains open while Windows authorizes the helper."
-	} else if m.busy {
-		body += m.busyLabel + "…\n\nEsc cancel"
+	} else if m.op.busy {
+		body += m.op.label + "…\n\nEsc cancel"
 	} else {
 		body += m.auth.input.View() + "\n\nEnter authorize · Esc cancel\nCtrl+T system prompt (Touch ID / MFA)"
 	}

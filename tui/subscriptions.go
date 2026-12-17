@@ -36,7 +36,7 @@ func (m *Model) openSubscription(source settings.Subscription) {
 	m.form.subscriptionTag = source.OutboundTag
 	if source.Template == "" {
 		if m.hasFocusedProfile() {
-			m.form.subscriptionTemplate = m.config.Profiles[m.cursor].Path
+			m.form.subscriptionTemplate = m.config.Profiles[m.profiles.cursor].Path
 		} else if p, ok := m.config.Active(); ok {
 			m.form.subscriptionTemplate = p.Path
 		}
@@ -119,7 +119,7 @@ func (m *Model) refreshSubscription() tea.Cmd {
 	if !m.hasFocusedProfile() {
 		return nil
 	}
-	source, ok := m.config.Subscription(m.config.Profiles[m.cursor].SubscriptionID)
+	source, ok := m.config.Subscription(m.config.Profiles[m.profiles.cursor].SubscriptionID)
 	if !ok {
 		m.bad, m.notice = true, "Choose a subscription profile to refresh. Press u to add one."
 		return nil
@@ -139,7 +139,7 @@ func (m *Model) syncSubscription(source settings.Subscription, closeForm bool) t
 	}
 	focus := ""
 	if m.hasFocusedProfile() {
-		focus = c.Profiles[m.cursor].ID
+		focus = c.Profiles[m.profiles.cursor].ID
 	}
 	return m.workers.track(func() tea.Msg {
 		defer cancel()

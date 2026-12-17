@@ -96,7 +96,7 @@ func (m *Model) footer(width int) string {
 	if width < 82 {
 		return " " + keyHelp.hint()
 	}
-	if m.busy && m.busyLabel != "" {
+	if m.op.busy && m.op.label != "" {
 		return " " + hints(keyCancel, keyExit)
 	}
 	if m.confirmation != "" {

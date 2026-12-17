@@ -26,7 +26,7 @@ func TestAuthorizationMasksClearsAndRetries(t *testing.T) {
 	}
 	cmd := m.beginAuthorization(engine.Options{}, false)
 	m.Update(cmd())
-	if m.auth == nil || m.busy {
+	if m.auth == nil || m.op.busy {
 		t.Fatal("password prompt not ready")
 	}
 	m.Update(tea.PasteMsg{Content: " secret "})
@@ -43,7 +43,7 @@ func TestAuthorizationMasksClearsAndRetries(t *testing.T) {
 			t.Fatal("password buffer retained")
 		}
 	}
-	if m.auth == nil || m.busy || !m.bad || strings.Contains(m.notice, "secret") {
+	if m.auth == nil || m.op.busy || !m.bad || strings.Contains(m.notice, "secret") {
 		t.Fatal("retry or private error failed")
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
@@ -60,12 +60,12 @@ func TestCachedAuthorizationAndCancelRace(t *testing.T) {
 	if m.auth != nil || start == nil {
 		t.Fatal("cached credentials should skip password prompt")
 	}
-	m.busy = false
+	m.op.busy = false
 	cmd = m.beginAuthorization(engine.Options{}, false)
 	result := cmd()
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	_, start = m.Update(result)
-	if start != nil || m.auth != nil || m.busy {
+	if start != nil || m.auth != nil || m.op.busy {
 		t.Fatal("cancelled authorization started a session")
 	}
 }
@@ -99,7 +99,7 @@ func TestPasswordSuccessStartsConnection(t *testing.T) {
 	m.Update(m.beginAuthorization(engine.Options{}, false)())
 	m.auth.input.SetValue("password")
 	_, start := m.Update(m.submitAuthorization()())
-	if start == nil || m.auth != nil || !m.busy {
+	if start == nil || m.auth != nil || !m.op.busy {
 		t.Fatal("successful password did not continue connection")
 	}
 }
