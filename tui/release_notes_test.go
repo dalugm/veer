@@ -23,8 +23,8 @@ func TestReleaseNotesFollowSelectionWithoutFetchingOrInstalling(t *testing.T) {
 		{Version: "v1.0.1"},
 	}
 	m.width, m.height = 110, 24
-	press(m, 'u')
-	runCommands(m, m.updateKey("r"))
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runCommands(m, check)
 	view := ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "RELEASE NOTES") || !strings.Contains(view, "• First change") ||
 		strings.Contains(m.View().Content, "SECRET") {

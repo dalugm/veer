@@ -5,7 +5,7 @@ import "slices"
 // navigate handles normal-mode navigation only. Forms and confirmations receive
 // their keys before this function, so text input never becomes a Vim command.
 func (m *Model) navigate(key string) bool {
-	if keyTop.matches(key) && (m.page == Profiles || m.page == Logs) {
+	if keyTop.matches(key) && (m.page == Profiles || m.page == Logs || m.page == Tools) {
 		if m.pendingG {
 			m.jumpNavigation(false)
 		}
@@ -52,6 +52,8 @@ func (m *Model) logWidth() int {
 
 func (m *Model) moveNavigation(delta int) {
 	switch m.page {
+	case Tools:
+		m.toolCursor = min(toolCount-1, max(0, m.toolCursor+delta))
 	case Profiles:
 		indices := m.visibleProfiles()
 		if len(indices) == 0 {
@@ -70,6 +72,11 @@ func (m *Model) moveNavigation(delta int) {
 
 func (m *Model) jumpNavigation(last bool) {
 	switch m.page {
+	case Tools:
+		m.toolCursor = 0
+		if last {
+			m.toolCursor = toolCount - 1
+		}
 	case Profiles:
 		indices := m.visibleProfiles()
 		if len(indices) == 0 {

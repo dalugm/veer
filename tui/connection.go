@@ -83,7 +83,7 @@ func (m *Model) prepareConnection(p settings.Profile, request connectionRequest)
 				}
 				if file.Err != nil {
 					result.err = fmt.Errorf(
-						"geo assets are unavailable in %s. Open Tools and press g to download them",
+						"geo assets are unavailable in %s. Open Tools → Update Geo assets",
 						o.GeoDir,
 					)
 					return result

@@ -13,10 +13,10 @@ import (
 func TestSelectedVersionIsConfirmedAndInstalled(t *testing.T) {
 	m, f := updaterModel(t)
 	f.releases = []update.Release{{Version: "v1.2.0"}, {Version: "v1.1.0"}}
-	press(m, 'u')
-	runCommands(m, m.checkUpdate())
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runCommands(m, check)
 	press(m, 'j')
-	press(m, 'u')
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	view := ansi.Strip(m.View().Content)
 	if m.confirmation != "update" || !strings.Contains(view, "v1.0.0 → v1.1.0") ||
 		strings.Contains(view, "v1.2.0") {
@@ -38,8 +38,8 @@ func TestVersionListScrollsAndResetsOnChannelChange(t *testing.T) {
 	for i := 12; i >= 1; i-- {
 		f.releases = append(f.releases, update.Release{Version: fmt.Sprintf("v1.%d.0", i)})
 	}
-	press(m, 'u')
-	runCommands(m, m.checkUpdate())
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runCommands(m, check)
 	for _, size := range [][2]int{{60, 18}, {80, 24}, {120, 36}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})

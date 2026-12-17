@@ -32,7 +32,7 @@ func (m *Model) View() tea.View {
 		header = accent.Bold(true).
 			Render("  V E E R") +
 			faint.Render(
-				"  /  Xray update · 4 then u",
+				"  /  Xray update · 4 Tools",
 			)
 	}
 	if m.page != Overview {

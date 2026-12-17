@@ -26,13 +26,14 @@ func TestUpdaterHelpPreservesSelectionAndOperation(t *testing.T) {
 			t.Fatal("updater did not open help")
 		}
 		view := ansi.Strip(m.View().Content)
-		for _, text := range []string{"XRAY UPDATE", "Check releases", "Stable / Preview", "Confirm download", "Restore previous", "Cancel operation"} {
+		for _, text := range []string{"XRAY UPDATE", "Refresh releases", "Stable / Preview", "Confirm download", "Restore previous", "Cancel operation"} {
 			if !strings.Contains(view, text) {
 				t.Fatalf("missing %q in help:\n%s", text, view)
 			}
 		}
 		m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-		if m.showHelp || !m.updates.open || m.updates.cursor != 1 || m.op.busy != busy || cancelled ||
+		if m.showHelp || !m.updates.open || m.updates.cursor != 1 || m.op.busy != busy ||
+			cancelled ||
 			f.checks != 0 ||
 			f.installs != 0 {
 			t.Fatal("closing help changed the updater or running operation")

@@ -157,15 +157,10 @@ func (m *Model) pageKey(key string) tea.Cmd {
 		m.moveSource(1)
 	case keyVersion.matches(key):
 		return m.probeVersion(true)
-	case keyGeo.matches(key):
-		if m.page == Tools {
-			return m.openGeo()
-		}
 	case m.page == Profiles && keySubscribe.matches(key):
 		m.openSubscription(settings.Subscription{})
-	case m.page == Tools && keyUpdate.matches(key):
-		m.updates.open = true
-		m.notice, m.bad = "", false
+	case m.page == Tools && keyOpenTool.matches(key):
+		return m.openTool()
 	case keySelect.matches(key):
 		if m.page == Profiles {
 			return m.chooseFocused(false)

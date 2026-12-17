@@ -22,33 +22,6 @@ func (m *Model) dnsDescription() string {
 	}
 }
 
-func (m *Model) toolsView(w, h int) string {
-	width := w - 4
-	version := strong.Render(versionLabel(m.version))
-	update := actionHint("u", "Update Xray")
-	lines := []string{spread(version, "  "+update, width)}
-	if h >= 12 {
-		lines = []string{
-			spread(strong.Render("XRAY"), update, width),
-			fieldRow("Installed", version),
-			fieldRow("Channel", m.updateChannelLabel()),
-		}
-	}
-	if h >= 14 {
-		lines = append(lines, "")
-	}
-	lines = append(lines, panelRule(width))
-	if h >= 14 {
-		lines = append(lines, "")
-	}
-	lines = append(
-		lines,
-		spread(strong.Render("GEO ASSETS"), actionHint("g", "Update Geo assets"), width),
-		m.geoAssetsView(width),
-	)
-	return box("TOOLS", strings.Join(lines, "\n"), w, h)
-}
-
 func (m *Model) settingsView(w, h int) string {
 	width := w - 4
 	service := safe(m.config.NetworkService)

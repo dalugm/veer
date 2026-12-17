@@ -70,12 +70,11 @@ var (
 	keySearch     = bind("/", "/", "search")
 	keyApply      = bind("enter", "Enter", "apply search")
 	keyClear      = bind("ctrl+u", "Ctrl+U", "clear")
-	keyGeo        = bind("g", "g", "update Geo")
-	keyUpdate     = bind("u", "u", "Xray update")
+	keyOpenTool   = bind("enter", "Enter", "open")
 	keyVersion    = bind("v", "v", "Xray version")
-	keyCheck      = bind("r", "r", "check")
+	keyCheck      = bind("r", "r", "refresh")
 	keyNotes      = bind("i", "i", "notes")
-	keyInstall    = bind("enter u", "Enter", "install")
+	keyInstall    = bind("enter", "Enter", "install")
 	keyRestore    = bind("b", "b", "restore")
 	keySubmit     = bind("ctrl+s", "Ctrl+S", "submit")
 	keyDownload   = bind("enter ctrl+s", "Enter", "download")
@@ -151,7 +150,7 @@ func (m *Model) footer(width int) string {
 			keyQuit,
 		)
 	case Tools:
-		actions = []shortcut{keyGeo, keyUpdate, keyHelp, keyQuit}
+		return " ↑/↓ or j/k choose   " + hints(keyOpenTool, keyHelp, keyQuit)
 	case Settings:
 		actions = []shortcut{keyEdit, keyVersion, keyHelp, keyQuit}
 	default:

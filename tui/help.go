@@ -42,7 +42,7 @@ func (m *Model) helpView(w, h int) string {
 			keyTab.hint() + " · Click a tab to switch",
 			"↑/↓ or j/k   Choose a version · Wheel to move",
 			"←/→ or h/l   Stable / Preview channel",
-			keyCheck.Help().Key + "            Check releases",
+			keyCheck.Help().Key + "            Refresh releases",
 			keyNotes.Help().Key + "            Read release notes · Esc back",
 			hints(keyHome, keyEnd) + " · PgUp/PgDn page",
 			"Ctrl+d/u     Half page · Ctrl+f/b full page",
@@ -70,7 +70,7 @@ func (m *Model) helpView(w, h int) string {
 					keyRefresh,
 				),
 				hints(keyEdit, keyRemove, keyQR, keyDetails),
-				keyConnect.hint()+" focused profile  "+keyStop.hint(),
+				keyConnect.hint()+"/switch focused profile  "+keyStop.hint(),
 			)
 		case Logs:
 			lines = append(lines, hints(keySearch, keyApply)+"  Esc clear search",
@@ -80,7 +80,7 @@ func (m *Model) helpView(w, h int) string {
 		case Tools:
 			lines = append(
 				lines,
-				hints(keyGeo, keyUpdate, keyVersion),
+				keyOpenTool.hint()+" selected tool  "+keyVersion.hint(),
 				hints(keyConnect, keyStop, keyAdd),
 			)
 		case Settings:

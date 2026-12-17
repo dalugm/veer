@@ -105,23 +105,22 @@ func runCommands(m *Model, cmd tea.Cmd) {
 
 func TestUpdaterRequiresCheckAndExplicitConfirmation(t *testing.T) {
 	m, f := updaterModel(t)
-	press(m, 'u')
-	if !m.updates.open || f.checks != 0 || f.installs != 0 {
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if !m.updates.open || cmd == nil || f.checks != 0 || f.installs != 0 {
 		t.Fatal("opening updater caused network I/O")
 	}
-	press(m, 'u')
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.confirmation != "" || f.installs != 0 {
 		t.Fatal("unchecked release offered")
 	}
-	_, cmd := m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
-	if f.checks != 0 {
-		t.Fatal("blocking check inside Update")
+	if _, duplicate := m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"}); duplicate != nil {
+		t.Fatal("refresh duplicated an in-flight check")
 	}
 	runCommands(m, cmd)
 	if len(m.updates.releases) == 0 || f.channel != update.Stable || f.installs != 0 {
 		t.Fatal("check failed or downloaded binary")
 	}
-	press(m, 'u')
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.confirmation != "update" || f.installs != 0 {
 		t.Fatal("missing install confirmation")
 	}
@@ -129,7 +128,7 @@ func TestUpdaterRequiresCheckAndExplicitConfirmation(t *testing.T) {
 	if m.confirmation != "" || f.installs != 0 {
 		t.Fatal("cancel installed update")
 	}
-	press(m, 'u')
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if f.installs != 0 {
 		t.Fatal("blocking install inside Update")
@@ -141,7 +140,7 @@ func TestUpdaterRequiresCheckAndExplicitConfirmation(t *testing.T) {
 	if !strings.Contains(ansi.Strip(m.View().Content), "Updated") {
 		t.Fatal("missing updated instruction")
 	}
-	press(m, 'u')
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.confirmation != "" {
 		t.Fatal("installed candidate was retained")
 	}
@@ -152,9 +151,9 @@ func TestUpdaterRequiresCheckAndExplicitConfirmation(t *testing.T) {
 
 func TestOfflineRestoreRequiresConfirmationAndPersistsBackup(t *testing.T) {
 	m, f := updaterModel(t)
-	press(m, 'u')
-	runCommands(m, m.checkUpdate())
-	press(m, 'u')
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runCommands(m, check)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	runCommands(m, cmd)
 	reopened, err := New(t.Context(), m.path, idleBackend{})
@@ -166,7 +165,7 @@ func TestOfflineRestoreRequiresConfirmationAndPersistsBackup(t *testing.T) {
 	}
 	reopened.updates.client = f
 	reopened.page = Tools
-	press(reopened, 'u')
+	reopened.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	press(reopened, 'b')
 	if reopened.confirmation != "restore-update" || f.restores != 0 {
 		t.Fatal("restore bypassed confirmation")
@@ -211,8 +210,7 @@ func TestBackgroundUpdateCheckPreservesOperationAndIgnoresStaleChannel(t *testin
 
 func TestEscapeCancelsCheckBeforeLeavingUpdater(t *testing.T) {
 	m, _ := updaterModel(t)
-	press(m, 'u')
-	_, check := m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if check == nil || !strings.Contains(ansi.Strip(m.View().Content), "Esc cancel") {
 		t.Fatal("active check has no cancel action")
 	}
@@ -231,8 +229,11 @@ func TestEscapeCancelsCheckBeforeLeavingUpdater(t *testing.T) {
 
 func TestChannelPersistsWithoutChecking(t *testing.T) {
 	m, f := updaterModel(t)
-	press(m, 'u')
-	if cmd := m.updateKey("left"); cmd != nil || m.config.CoreUpdateChannel != "stable" || m.op.busy {
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd := m.updateKey(
+		"left",
+	); cmd != nil || m.config.CoreUpdateChannel != "stable" ||
+		m.op.busy {
 		t.Fatal("selecting the default channel should do nothing")
 	}
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
@@ -241,7 +242,7 @@ func TestChannelPersistsWithoutChecking(t *testing.T) {
 	}
 	view := ansi.Strip(m.View().Content)
 	if strings.Contains(view, "Saving update channel") ||
-		!strings.Contains(view, "←/→ channel   r check") {
+		!strings.Contains(view, "←/→ channel   r refresh") {
 		t.Fatalf("channel save changed the footer:\n%s", view)
 	}
 	runCommands(m, cmd)
@@ -272,7 +273,7 @@ func TestChannelSavePreservesImmediateKeys(t *testing.T) {
 	}{{"rr", "preview", 1}, {"hr", "stable", 1}, {"rq", "preview", 0}, {"rh", "stable", 0}} {
 		t.Run(tc.keys, func(t *testing.T) {
 			m, f := updaterModel(t)
-			press(m, 'u')
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			_, write := m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 			for _, key := range tc.keys {
 				press(m, key)
@@ -301,7 +302,7 @@ func TestChannelSavePreservesImmediateKeys(t *testing.T) {
 func TestFailedChannelSaveDiscardsQueuedCheck(t *testing.T) {
 	m, f := updaterModel(t)
 	m.path = t.TempDir()
-	press(m, 'u')
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	cmd := m.updateKey("right")
 	press(m, 'r')
 	runCommands(m, cmd)
@@ -320,8 +321,8 @@ func (updateRunningBackend) Start(context.Context, engine.Options) error { retur
 
 func TestUpdaterKeepsActiveSessionAndRecoversFromFailure(t *testing.T) {
 	m, f := updaterModel(t)
-	press(m, 'u')
-	runCommands(m, m.checkUpdate())
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runCommands(m, check)
 	m.backend = updateRunningBackend{}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.confirmation != "update" || f.installs != 0 || m.bad {
@@ -337,7 +338,7 @@ func TestUpdaterKeepsActiveSessionAndRecoversFromFailure(t *testing.T) {
 		t.Fatal("failed update lost retry state")
 	}
 	f.err = nil
-	press(m, 'u')
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.confirmation != "update" {
 		t.Fatal("cannot retry failed update")
 	}
@@ -359,9 +360,9 @@ func TestUpdaterPanelKeepsToolsPageSize(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 25})
 	tools := strings.Split(ansi.Strip(m.View().Content), "\n")
 
-	press(m, 'u')
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	before := m.View().Content
-	runCommands(m, m.checkUpdate())
+	runCommands(m, check)
 	after := m.View().Content
 	for _, view := range []string{before, after} {
 		lines := strings.Split(ansi.Strip(view), "\n")
@@ -375,17 +376,17 @@ func TestUpdaterPanelKeepsToolsPageSize(t *testing.T) {
 
 func TestUpdaterFitsMinimumTerminalAndSanitizes(t *testing.T) {
 	m, _ := updaterModel(t)
-	press(m, 'u')
-	runCommands(m, m.checkUpdate())
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runCommands(m, check)
 	for _, size := range [][2]int{{60, 18}, {80, 24}, {120, 36}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		view := ansi.Strip(m.View().Content)
-		for _, want := range []string{"Stable", "Preview", "1.0.0", "v1.1.0", "Enter", "r check"} {
+		for _, want := range []string{"Stable", "Preview", "Xray 1.0.0", "v1.1.0", "Enter", "r refresh"} {
 			if !strings.Contains(view, want) {
 				t.Fatalf("missing %q at %v:\n%s", want, size, view)
 			}
 		}
-		press(m, 'u')
+		m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		view = ansi.Strip(m.View().Content)
 		if !strings.Contains(view, "Confirm") || !strings.Contains(view, "v1.1.0") {
 			t.Fatal(view)
@@ -434,7 +435,7 @@ func TestStartupDoesNotCheckUpdates(t *testing.T) {
 	}
 	runCommands(m, cmd)
 	if f.checks != 0 || f.installs != 0 || len(m.updates.releases) > 0 || m.updates.checking() {
-		t.Fatal("startup checked updates without pressing r")
+		t.Fatal("startup checked updates")
 	}
 }
 

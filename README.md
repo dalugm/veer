@@ -72,7 +72,7 @@ without a China IP restriction or a fallback through the proxy. Refreshing or
 switching nodes rebuilds that rule automatically. Personal domains are never
 hardcoded into the defaults.
 
-Default configs require `geoip.dat` and `geosite.dat`. Veer uses the assets installed with Xray. Use **Tools → g** to update them explicitly.
+Default configs require `geoip.dat` and `geosite.dat`. Veer uses the assets installed with Xray. Use **Tools → Update Geo assets → Enter** to update them explicitly.
 
 Choose **Existing JSON** to supply your own local DNS, routing, listeners and
 logging instead. Its path is offered from the focused profile. Leave its
@@ -112,7 +112,7 @@ profile is not silently replaced by another node.
 | **1 Overview** | Connection status beside the selected profile, core version, traffic chart, mode, DNS and listeners. **i** opens process and path details.                                                      |
 | **2 Profiles** | **/** searches names, modes, sources and paths. **[** and **]** filter by source. **Enter** selects, **a** adds a local config, **u** adds a subscription, **r** refreshes its nodes. **e** edits and **d** removes a local profile or an entire subscription. **c** connects and **y** shares the focused profile. |
 | **3 Logs**     | Console output and newly appended file logs, with severity, timestamps and sources. **/** searches the current session; **G** follows the latest output.                                        |
-| **4 Tools**    | Geosite and GeoIP versions or file timestamps. **g** updates Geo assets; **u** opens the Xray core updater. |
+| **4 Tools**    | Use **j/k** or **↑/↓** to choose Update Xray or Update Geo assets. Press **Enter** to open the selected tool. |
 | **5 Settings** | **e** edits the core path and DNS preferences. **v** checks the core version. The shared Geo directory is shown here. |
 
 Outside forms and search:
@@ -138,7 +138,7 @@ to cycle through All, Local and individual subscriptions. The focused row
 shows when its subscription was last refreshed successfully, if known.
 Press **i** to see the full path and source details.
 
-Click a profile or release row to move focus. Use the mouse wheel to
+Click a profile, tool or release row to move focus. Use the mouse wheel to
 navigate lists, scroll logs and read details. Clicking a row leaves the
 connection and installed core unchanged.
 
@@ -308,7 +308,7 @@ from these file archives.
 
 ## Geo assets
 
-In Tools, press **g** to choose **Xray official** (GeoIP Lite and GeoSite) or
+In Tools, select **Update Geo assets** and press **Enter**. Choose **Xray official** (GeoIP Lite and GeoSite) or
 **Loyalsoldier**. Use **↑/↓** to focus the ruleset or mirror and **←/→** to change it.
 **Enter** or **Ctrl+S** downloads and verifies both files in the displayed directory.
 Veer remembers the ruleset after a successful update.
@@ -340,10 +340,9 @@ the status shows verification until the update finishes. **Esc** cancels.
 ## Xray core updates
 
 Veer checks [XTLS/Xray-core
-releases](https://github.com/XTLS/Xray-core/releases) only when you
-request it. Starting Veer, opening the updater, changing channels or
-changing the Xray path does not check for updates.  In **Tools**,
-press **u** to open the core updater, **r** to check, and **j/k** or
+releases](https://github.com/XTLS/Xray-core/releases) when you select
+**Update Xray** in **Tools** and press **Enter**. Press **r** to refresh
+the list, including after changing channels. Use **j/k** or
 **↑/↓** to select a version. Only compatible versions newer than the
 installed core are listed, newest first. Wide terminals preview the selected
 version's release notes alongside the list. Press **i** to read them at full

@@ -53,6 +53,18 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 		if !m.updates.notesOpen && x < l.listWidth && y >= l.top && y < l.top+l.rows {
 			m.updates.focus(l.first + y - l.top)
 		}
+	case m.page == Tools:
+		xrayRows, geoStart := toolLayout(m.height - 12)
+		geoRows := 2 + len(m.geo.files)
+		if m.geo.files == nil {
+			geoRows++ // Reading assets…
+		}
+		switch {
+		case y < xrayRows:
+			m.toolCursor = toolXray
+		case y >= geoStart && y < geoStart+geoRows:
+			m.toolCursor = toolGeo
+		}
 	case m.page == Profiles:
 		indices := m.visibleProfiles()
 		if y == 0 {
@@ -99,7 +111,7 @@ func (m *Model) wheel(msg tea.MouseWheelMsg) tea.Cmd {
 		} else {
 			return m.updateKey(direction)
 		}
-	case m.page == Logs || m.page == Profiles:
+	case m.page == Logs || m.page == Profiles || m.page == Tools:
 		return m.pageKey(direction)
 	}
 	return nil

@@ -255,15 +255,55 @@ func TestVimPrefixCancelsAndFormsKeepText(t *testing.T) {
 	}
 }
 
-func TestToolsKeepSingleKeyActions(t *testing.T) {
-	m := newTestModel(t)
-	m.page = Tools
-	press(m, 'i')
-	if m.form != nil {
-		t.Fatal("removed Geo import action is still available")
+func TestToolsFocusAndOpen(t *testing.T) {
+	m, updater := updaterModel(t)
+	for _, key := range "iug" {
+		press(m, key)
 	}
-	press(m, 'g')
-	if m.form == nil || m.form.kind != "geo" {
-		t.Fatal("g no longer opens Geo form")
+	press(m, 'j')
+	if m.form != nil || m.updates.open ||
+		!strings.Contains(m.View().Content, "› Update Geo assets") {
+		t.Fatal("expected focus on Geo without opening either updater")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.form == nil || m.form.kind != "geo" || m.op.busy {
+		t.Fatal("Enter should open Geo options before downloading")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if !strings.Contains(m.View().Content, "› Update Geo assets") {
+		t.Fatal("lost tool focus on return")
+	}
+	press(m, 'k')
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runCommands(m, check)
+	if !m.updates.open || updater.checks != 1 || updater.installs != 0 {
+		t.Fatal("Enter should check releases once without installing")
+	}
+	_, refresh := m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
+	runCommands(m, refresh)
+	if updater.checks != 2 || updater.installs != 0 {
+		t.Fatal("r should refresh the list without installing")
+	}
+}
+
+func TestToolsMouseFocus(t *testing.T) {
+	m, _ := updaterModel(t)
+	for _, size := range [][2]int{{60, 18}, {80, 20}, {120, 32}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		clickText(t, m, "Update Geo assets")
+		if size[1] >= 20 {
+			clickText(t, m, "Channel")
+			if m.toolCursor != toolXray {
+				t.Fatal("channel should belong to the Xray section")
+			}
+			clickText(t, m, "Directory")
+		}
+		if m.toolCursor != toolGeo || m.form != nil {
+			t.Fatal("click should only focus Geo")
+		}
+		m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp, X: bodyLeft, Y: bodyTop})
+		if m.toolCursor != toolXray || m.updates.open {
+			t.Fatal("wheel should only focus Xray")
+		}
 	}
 }

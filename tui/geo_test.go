@@ -61,7 +61,7 @@ func TestMissingDefaultGeoPointsToDownload(t *testing.T) {
 		{ID: "source", Name: "Feed", URL: "https://example.com/feed", Mode: "mixed"},
 	}
 	result := m.connect()().(prepareMsg)
-	if result.err == nil || !strings.Contains(result.err.Error(), "press g") ||
+	if result.err == nil || !strings.Contains(result.err.Error(), "Update Geo assets") ||
 		!strings.Contains(result.err.Error(), settings.GeoDirectory(m.path)) {
 		t.Fatal("missing assets did not explain how to initialize them", result.err)
 	}

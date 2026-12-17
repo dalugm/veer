@@ -55,6 +55,7 @@ type Model struct {
 
 	page          Page
 	width, height int
+	toolCursor    int
 	pendingG      bool
 	showHelp      bool
 	showDetails   bool

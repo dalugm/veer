@@ -70,12 +70,11 @@ func TestEmptyAndSettingsPanelsAtMinimumSize(t *testing.T) {
 		}
 	}
 	m.page = Tools
-	press(m, 'u')
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if view := ansi.Strip(
 		m.View().Content,
-	); !strings.Contains(view, "Check for releases") ||
-		!strings.Contains(view, "Stable releases only") {
-		t.Fatalf("missing manual check at minimum size\n%s", view)
+	); !strings.Contains(view, "Checking GitHub releases") {
+		t.Fatalf("missing check progress at minimum size\n%s", view)
 	}
 }
 
