@@ -76,7 +76,7 @@ func (m *Model) helpView(w, h int) string {
 			lines = append(lines, hints(keySearch, keyApply)+"  Esc clear search",
 				hints(keyConnect, keyStop, keyAdd),
 				"Log messages wrap inside the message column.",
-				"G resumes following the latest output.")
+				keyPause.hint()+" · G resumes following the latest output.")
 		case Tools:
 			lines = append(
 				lines,

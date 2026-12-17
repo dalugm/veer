@@ -58,6 +58,7 @@ var (
 	keyRestart    = bind("r", "r", "restart")
 	keyStop       = bind("s", "s", "stop")
 	keyQR         = bind("y", "y", "QR")
+	keyPause      = bind("p", "p", "pause/resume")
 	keyDetails    = bind("i", "i", "details")
 	keyAdd        = bind("a", "a", "add")
 	keyEdit       = bind("e", "e", "edit")
@@ -145,7 +146,7 @@ func (m *Model) footer(width int) string {
 			keyHelp,
 		}
 	case Logs:
-		return " j/k scroll  gg/G ends  " + keySearch.hint() + "  Esc clear  Ctrl+d/u half page  " + hints(
+		return " j/k scroll  gg/G ends  " + keySearch.hint() + "  Esc clear  " + keyPause.hint() + "  " + hints(
 			keyHelp,
 			keyQuit,
 		)

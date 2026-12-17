@@ -3,8 +3,10 @@ package tui
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/dalugm/veer/session"
@@ -16,9 +18,20 @@ type logState struct {
 	offset  int
 	archive archiveSearch
 	pin     logPinState
+	paused  *pausedLogs
+	cache   logLayout
+}
+
+// Retain only the bounded live buffer. Archive pages already have a fixed
+// file boundary, so paging through a paused search needs no extra copy.
+type pausedLogs struct {
+	lines []string
+	count uint64
 }
 
 func (l *logState) resetSession() {
+	l.cache = logLayout{}
+	l.paused = nil
 	l.archive.clear()
 	l.offset, l.pin = 0, logPinState{}
 }
@@ -26,6 +39,9 @@ func (l *logState) resetSession() {
 func (l *logState) entries(s session.Snapshot) []string {
 	if l.archive.matches(s.LogArchive, l.filter) {
 		return l.archive.result.Lines
+	}
+	if l.paused != nil {
+		return l.paused.lines
 	}
 	return s.Logs
 }
@@ -77,20 +93,10 @@ func parseLog(raw string) logEntry {
 }
 
 func (m *Model) logLines(w int) []string {
-	logs := m.logs.entries(m.connection.snapshot)
-	var rows []string
-	for _, raw := range logs {
-		rows = append(rows, m.logs.rows(raw, w)...)
-	}
-	return rows
+	return m.logs.layout(m.connection.snapshot, w).rows
 }
 
-// rows renders one raw log line as zero or more wrapped view rows.
-func (l *logState) rows(raw string, w int) []string {
-	if !l.matches(raw) {
-		return nil
-	}
-	entry := parseLog(raw)
+func (entry logEntry) wrap(w int) []string {
 	shade := faint
 	switch entry.level {
 	case "ERROR", "FATAL", "PANIC":
@@ -134,18 +140,18 @@ func (m *Model) logsView(w, h int) string {
 	if m.logs.offset > 0 || (m.archivedLogs() && m.logs.archive.result.Skip > 0) {
 		mode = "SCROLLED · G follow"
 	}
+	if paused := m.logs.paused; paused != nil {
+		mode = "PAUSED · p resume"
+		if n := m.connection.snapshot.LogCount; n > paused.count {
+			mode += fmt.Sprintf(" · +%d new", n-paused.count)
+		}
+	}
 	if m.logs.filter != "" {
-		matches := 0
-		total := len(m.connection.snapshot.Logs)
+		layout := m.logs.layout(m.connection.snapshot, w-4)
+		matches, total := layout.matches, len(layout.lines)
 		if m.archivedLogs() {
 			matches = m.logs.archive.result.Matches
 			total = int(m.logs.archive.count)
-		} else {
-			for _, line := range m.connection.snapshot.Logs {
-				if m.logs.matches(line) {
-					matches++
-				}
-			}
 		}
 		mode += fmt.Sprintf(
 			" · / %s · %d/%d",
@@ -164,11 +170,19 @@ func (m *Model) logsView(w, h int) string {
 	return box("ENGINE LOGS  /  "+mode, m.logBody(w-4, h-4), w, h)
 }
 
-func (l *logState) matches(line string) bool {
-	return strings.Contains(
-		strings.ToLower(safe(line)),
-		strings.ToLower(strings.TrimSpace(l.filter)),
-	)
+func (m *Model) toggleLogPause() tea.Cmd {
+	if m.logs.paused != nil {
+		m.logs.paused = nil
+		m.logs.offset = 0
+		return m.searchArchive(0)
+	}
+	// Freeze the visible results, including while a replacement scan is pending.
+	m.logs.archive.pause()
+	m.logs.paused = &pausedLogs{
+		lines: slices.Clone(m.connection.snapshot.Logs),
+		count: m.connection.snapshot.LogCount,
+	}
+	return nil
 }
 
 // logPinState remembers the tail of the log buffer already accounted for by
@@ -183,25 +197,18 @@ type logPinState struct {
 func (l *logState) observe(s session.Snapshot, width, height int) {
 	pin := l.pin
 	l.pin = logPinState{count: s.LogCount, width: width}
-	if l.offset <= 0 || l.archive.matches(s.LogArchive, l.filter) {
+	if l.paused != nil || l.offset <= 0 || l.archive.matches(s.LogArchive, l.filter) {
 		return
 	}
 	if width == pin.width && s.LogCount >= pin.count {
 		added := min(uint64(len(s.Logs)), s.LogCount-pin.count)
-		l.offset += l.countRows(s.Logs[len(s.Logs)-int(added):], width)
+		layout := l.layout(s, width)
+		l.offset += len(layout.rows) - layout.starts[len(layout.lines)-int(added)]
 	}
 	// Once pinned entries are evicted, show the oldest retained page.
 	l.offset = min(l.offset, l.maxOffset(s, width, height))
 }
 
 func (l *logState) maxOffset(s session.Snapshot, width, height int) int {
-	return max(0, l.countRows(l.entries(s), width)-height)
-}
-
-func (l *logState) countRows(lines []string, w int) int {
-	rows := 0
-	for _, raw := range lines {
-		rows += len(l.rows(raw, w))
-	}
-	return rows
+	return max(0, len(l.layout(s, width).rows)-height)
 }

@@ -111,7 +111,7 @@ profile is not silently replaced by another node.
 |----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **1 Overview** | Connection status beside the selected profile, core version, traffic chart, mode, DNS and listeners. **i** opens process and path details.                                                      |
 | **2 Profiles** | **/** searches names, modes, sources and paths. **[** and **]** filter by source. **Enter** selects, **a** adds a local config, **u** adds a subscription, **r** refreshes its nodes. **e** edits and **d** removes a local profile or an entire subscription. **c** connects and **y** shares the focused profile. |
-| **3 Logs**     | Console output and newly appended file logs, with severity, timestamps and sources. **/** searches the current session; **G** follows the latest output.                                        |
+| **3 Logs**     | Console output and newly appended file logs, with severity, timestamps and sources. **/** searches the current session. **p** pauses or resumes the view. **G** follows the latest output.                                        |
 | **4 Tools**    | Use **j/k** or **↑/↓** to choose Update Xray or Update Geo assets. Press **Enter** to open the selected tool. |
 | **5 Settings** | **e** edits the core path and DNS preferences. **v** checks the core version. The shared Geo directory is shown here. |
 

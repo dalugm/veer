@@ -84,6 +84,7 @@ func (m *Model) updateSearch(msg tea.Msg) tea.Cmd {
 	m.search.input, cmd = m.search.input.Update(msg)
 	if m.search.page == Logs {
 		if value := m.search.input.Value(); value != m.logs.filter {
+			m.logs.paused = nil
 			m.search.edited = true
 			m.logs.filter, m.logs.offset = value, 0
 			return tea.Batch(cmd, m.searchArchive(0))

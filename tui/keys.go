@@ -91,6 +91,15 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *Model) pageKey(key string) tea.Cmd {
+	if m.page == Logs {
+		if keyPause.matches(key) || (m.logs.paused != nil && keyEnd.matches(key)) {
+			m.pendingG = false
+			return m.toggleLogPause()
+		}
+		if keyCancel.matches(key) {
+			m.logs.paused = nil
+		}
+	}
 	if handled, cmd := m.navigateArchivedLogs(key); handled {
 		return cmd
 	}

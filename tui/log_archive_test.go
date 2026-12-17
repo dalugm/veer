@@ -123,3 +123,41 @@ func TestScrollingDiscardsAnInflightArchiveRefresh(t *testing.T) {
 		t.Fatal("a paused search started refreshing again")
 	}
 }
+
+func TestPauseFreezesLiveBufferAndResumesAtTail(t *testing.T) {
+	m, b := newLogStreamModel(t, []string{"original entry"})
+	m.width, m.height = 100, 30
+	m.Update(tickMsg{})
+	press(m, 'p')
+	b.snapshot.Logs[0] = "newest entry"
+	b.snapshot.LogCount += 500
+	m.Update(tickMsg{})
+	view := m.logsView(96, 20)
+	if !strings.Contains(view, "original entry") || !strings.Contains(view, "+500 new") ||
+		strings.Contains(view, "newest entry") {
+		t.Fatal(view)
+	}
+	press(m, 'G')
+	if m.logs.paused != nil || !strings.Contains(m.logsView(96, 20), "newest entry") {
+		t.Fatal("G did not follow")
+	}
+}
+
+func TestPauseSearchKeepsArchiveBoundary(t *testing.T) {
+	m := newTestModel(t)
+	m.page, m.width, m.height = Logs, 120, 30
+	path := filepath.Join(t.TempDir(), "archive.log")
+	appendArchiveLines(t, path, 0, 401)
+	m.connection.snapshot.LogArchive, m.connection.snapshot.LogCount, m.logs.filter = path, 401, "needle"
+	m.Update(m.searchArchive(0)())
+	press(m, 'p')
+	appendArchiveLines(t, path, 401, 411)
+	m.connection.snapshot.LogCount = 411
+	if m.refreshArchiveSearch() != nil {
+		t.Fatal("paused scan restarted")
+	}
+	m.Update(m.pageKey("p")())
+	if m.logs.archive.result.Matches != 411 || m.logs.paused != nil {
+		t.Fatal("resume missed entries")
+	}
+}

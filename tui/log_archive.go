@@ -55,7 +55,13 @@ func (m *Model) searchArchivePage(options session.LogSearchOptions, count uint64
 		m.logs.archive.clear()
 		return nil
 	}
-	scan := m.logs.archive.scan(m.ctx, m.connection.snapshot.LogArchive, m.logs.filter, options, count)
+	scan := m.logs.archive.scan(
+		m.ctx,
+		m.connection.snapshot.LogArchive,
+		m.logs.filter,
+		options,
+		count,
+	)
 	return m.workers.track(scan)
 }
 
@@ -85,7 +91,8 @@ func (a *archiveSearch) scan(
 }
 
 func (m *Model) refreshArchiveSearch() tea.Cmd {
-	if m.page != Logs || m.logs.filter == "" || m.connection.snapshot.LogArchive == "" ||
+	if m.logs.paused != nil || m.page != Logs || m.logs.filter == "" ||
+		m.connection.snapshot.LogArchive == "" ||
 		m.logs.archive.loading() {
 		return nil
 	}
@@ -94,7 +101,8 @@ func (m *Model) refreshArchiveSearch() tea.Cmd {
 	if m.archivedLogs() && (m.logs.offset > 0 || m.logs.archive.result.Skip > 0) {
 		return nil
 	}
-	if m.logs.archive.path == m.connection.snapshot.LogArchive && m.logs.archive.query == m.logs.filter &&
+	if m.logs.archive.path == m.connection.snapshot.LogArchive &&
+		m.logs.archive.query == m.logs.filter &&
 		m.logs.archive.count == m.connection.snapshot.LogCount {
 		return nil
 	}
