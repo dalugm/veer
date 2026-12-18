@@ -14,7 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/dalugm/veer/engine/internal/stats"
 )
 
@@ -123,14 +124,21 @@ func TestTrafficClient(t *testing.T) {
 	for _, name := range []string{"success", "error", "negative", "overflow", "oversized", "timeout"} {
 		t.Run(name, func(t *testing.T) {
 			peers := make(chan string, 2)
-			handler := connect.NewUnaryHandler(
-				queryStatsPath,
-				func(ctx context.Context, req *connect.Request[stats.QueryStatsRequest]) (*connect.Response[stats.QueryStatsResponse], error) {
-					if req.Msg.Pattern != "outbound>>>" || req.Msg.Reset_ ||
-						req.Peer().Protocol != connect.ProtocolGRPC {
-						return nil, errors.New("unexpected query")
+			rpc := connect.NewServer()
+			rpc.Register(connect.Method{
+				Spec: connect.Spec{Procedure: queryStatsPath},
+				Handler: func(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+					var req stats.QueryStatsRequest
+					if err := stream.Receive(&req); err != nil {
+						return err
 					}
-					peers <- req.Peer().Addr
+					info, ok := connect.CallInfoForServerContext(ctx)
+					if !ok || info.Protocol != connect.ProtocolNameGRPC ||
+						req.Pattern != "outbound>>>" ||
+						req.Reset_ {
+						return errors.New("unexpected query")
+					}
+					peers <- info.PeerAddr
 					values := []*stats.Stat{
 						{Name: up, Value: 9007199254740993},
 						{Name: "outbound>>>proxy>>>traffic>>>downlink", Value: 20},
@@ -139,7 +147,7 @@ func TestTrafficClient(t *testing.T) {
 					}
 					switch name {
 					case "error":
-						return nil, errors.New("secret")
+						return errors.New("secret")
 					case "negative":
 						values[0].Value = -1
 					case "overflow":
@@ -152,13 +160,13 @@ func TestTrafficClient(t *testing.T) {
 						values[0].Name = strings.Repeat("x", 2<<20)
 					case "timeout":
 						<-ctx.Done()
-						return nil, ctx.Err()
+						return ctx.Err()
 					}
-					return connect.NewResponse(&stats.QueryStatsResponse{Stat: values}), nil
+					return stream.Send(&stats.QueryStatsResponse{Stat: values})
 				},
-			)
+			})
 			mux := http.NewServeMux()
-			mux.Handle(queryStatsPath, handler)
+			connecthttp.Mount(mux, rpc)
 			server := httptest.NewUnstartedServer(mux)
 			server.Config.Protocols = new(http.Protocols)
 			server.Config.Protocols.SetUnencryptedHTTP2(true)

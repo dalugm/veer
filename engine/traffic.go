@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/dalugm/veer/engine/internal/stats"
 )
 
@@ -23,7 +24,7 @@ const queryStatsPath = "/xray.app.stats.command.StatsService/QueryStats"
 // TrafficClient owns the loopback HTTP/2 transport for one Xray session.
 type TrafficClient struct {
 	transport *http.Transport
-	query     *connect.Client[stats.QueryStatsRequest, stats.QueryStatsResponse]
+	rpc       *connect.Client
 }
 
 // NewTrafficClient creates a sampler for a numeric loopback address.
@@ -38,13 +39,13 @@ func NewTrafficClient(address string) (*TrafficClient, error) {
 		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	query := connect.NewClient[stats.QueryStatsRequest, stats.QueryStatsResponse](
+	rpc := connect.NewClient(connecthttp.NewTransport(
 		client,
-		"http://"+address+queryStatsPath,
-		connect.WithGRPC(),
-		connect.WithReadMaxBytes(1<<20),
-	)
-	return &TrafficClient{transport: transport, query: query}, nil
+		"http://"+address,
+		connecthttp.WithGRPC(),
+		connecthttp.WithReadMaxBytes(1<<20),
+	))
+	return &TrafficClient{transport: transport, rpc: rpc}, nil
 }
 
 // Close releases the transport after sampling stops.
@@ -54,9 +55,12 @@ func (c *TrafficClient) Close() { c.transport.CloseIdleConnections() }
 func (c *TrafficClient) Sample(ctx context.Context) (Traffic, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	response, err := c.query.CallUnary(
+	var response stats.QueryStatsResponse
+	err := c.rpc.CallUnary(
 		ctx,
-		connect.NewRequest(&stats.QueryStatsRequest{Pattern: "outbound>>>"}),
+		connect.Spec{Procedure: queryStatsPath},
+		&stats.QueryStatsRequest{Pattern: "outbound>>>"},
+		&response,
 	)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -65,7 +69,7 @@ func (c *TrafficClient) Sample(ctx context.Context) (Traffic, error) {
 		return Traffic{}, errors.New("Xray traffic statistics unavailable")
 	}
 	result := Traffic{At: time.Now()}
-	for _, stat := range response.Msg.Stat {
+	for _, stat := range response.Stat {
 		parts := strings.Split(stat.Name, ">>>")
 		if len(parts) != 4 || parts[0] != "outbound" || parts[1] == "" || parts[2] != "traffic" {
 			continue
